@@ -16,8 +16,8 @@ export type UiLayout = {
   toolsList: blessed.Widgets.ListElement;
   agentsLabel: blessed.Widgets.BoxElement;
   agentsBox: blessed.Widgets.BoxElement;
-  todoLabel: blessed.Widgets.BoxElement;
-  todoBox: blessed.Widgets.BoxElement;
+  changesLabel: blessed.Widgets.BoxElement;
+  changesBox: blessed.Widgets.BoxElement;
   footer: blessed.Widgets.BoxElement;
 };
 
@@ -173,7 +173,7 @@ export const renderStateToUi = {
       content: "",
     });
 
-    const todoLabel = blessed.box({
+    const changesLabel = blessed.box({
       parent: screen,
       top: 30,
       left: 0,
@@ -181,10 +181,10 @@ export const renderStateToUi = {
       height: 1,
       tags: true,
       style: { fg: "white" },
-      content: "{bold}Todo{/bold}",
+      content: "{bold}Changes{/bold}",
     });
 
-    const todoBox = blessed.box({
+    const changesBox = blessed.box({
       parent: screen,
       top: 31,
       left: 0,
@@ -221,8 +221,8 @@ export const renderStateToUi = {
       toolsList,
       agentsLabel,
       agentsBox,
-      todoLabel,
-      todoBox,
+      changesLabel,
+      changesBox,
       footer,
     };
   },
@@ -301,12 +301,17 @@ export const renderStateToUi = {
     }
     ui.agentsBox.setContent(agentLines.join("\n"));
 
-    const todos = state.todos.slice(-4);
-    const todoLines = todos.map((td) => {
-      const box = td.status === "done" ? "{green-fg}[x]{/green-fg}" : "{yellow-fg}[•]{/yellow-fg}";
-      return `${box} ${escapeTags(td.text)}`;
-    });
-    ui.todoBox.setContent(todoLines.join("\n") || "{gray-fg}(no todo inferred yet){/gray-fg}");
+    const gitLines = state.gitStatusLines.slice(0, 12);
+    const pending = state.gitStatusPending ? "{gray-fg} (updating){/gray-fg}" : "";
+    ui.changesLabel.setContent(`{bold}Git status${pending}{/bold}`);
+    if (state.gitStatusError) {
+      ui.changesBox.setContent(`{gray-fg}${escapeTags(state.gitStatusError)}{/gray-fg}`);
+    } else if (gitLines.length === 0) {
+      ui.changesBox.setContent("{gray-fg}(clean){/gray-fg}");
+    } else {
+      // Display `git status -s` lines as-is (already short), with minimal padding.
+      ui.changesBox.setContent(gitLines.map((l) => escapeTags(l)).join("\n"));
+    }
   },
 };
 

@@ -1,38 +1,78 @@
-# CodexHud
+<h1 align="center">Codex HUD</h1>
 
-Codex CLIのセッションログ（`~/.codex/sessions/.../rollout-*.jsonl`）を追尾し、tmux等で常時表示できる **TUI HUD** を表示します。
+<p align="center">
+  Codex HUD tails Codex CLI rollout JSONL files and renders a live terminal dashboard.
+</p>
 
-## セットアップ
 
+
+<p align="center">
+  <a href="README_JP.md"><img src="https://img.shields.io/badge/ドキュメント-日本語-white.svg" alt="JA doc" /></a>
+  <a href="README.md"><img src="https://img.shields.io/badge/english-document-white.svg" alt="EN doc" /></a>
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/node.js-20.x-339933?logo=node.js" alt="Node.js badge" />
+  <img src="https://img.shields.io/badge/typescript-5.7-3178C6?logo=typescript" alt="TypeScript badge" />
+  <img src="https://img.shields.io/badge/blessed-TUI-555555" alt="Blessed badge" />
+</p>
+
+---
+
+## 🧭 Overview <a id="english"></a>
+
+<p align="center">
+  <img src="assets/screen.png" alt="Codex HUD screenshot" width="720">
+</p>
+
+Codex HUD tails Codex CLI rollout logs (`~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl`) and renders a single-pane dashboard optimized for tmux panes or always-on terminals.
+
+## 🖥️ What the HUD Shows
+- **Header**: HUD title, uptime seconds, optional model label, inferred MCP server count.
+- **Context usage**: Live progress bar, remaining tokens, cached vs. fresh tokens, primary/secondary rate-limit indicators.
+- **Session info**: Working directory (cwd), approval policy, sandbox type, network access flag.
+- **Tool list**: Active tool invocations with elapsed time plus the latest completed tools with ✓/✗ markers (🧰 for MCP tools).
+- **Agent status**: Number of concurrent tools and the latest activity line (redacted when requested).
+- **Git changes**: `git status -s` output for the inferred repository, pending indicator, and error reporting.
+- **Footer shortcuts**: Persistent `q:quit  r:reset transient` reminder.
+
+## 🛠️ Setup
 ```bash
 cd /home/masato/Docker/CodexHud
 npm install
 ```
 
-## 起動
+## 🚀 Usage
+- Follow the latest rollout of today (recommended):
+  ```bash
+  npm run dev -- --sessions-dir "$HOME/.codex/sessions" --today --follow-latest
+  ```
+- Screenshot-friendly title/model overrides:
+  ```bash
+  npm run dev -- --today --follow-latest --title "Codex HUD" --model-label "gpt-5.2-codex"
+  ```
+- Attach to a specific rollout file:
+  ```bash
+  npm run dev -- --file "$HOME/.codex/sessions/2026/01/03/rollout-2026-01-03T06-34-19-019b80a2-00cf-77d2-8fd7-ad3dbf7b9d02.jsonl"
+  ```
 
-### 最新rolloutを追尾（おすすめ）
-
-```bash
-npm run dev -- --sessions-dir "$HOME/.codex/sessions" --today --follow-latest
+## 🔧 Environment Variables
+Place optional defaults in `.env` to skip repeating CLI flags:
+```env
+SESSIONS_DIR=$HOME/.codex/sessions
+MCP_CONFIG=$HOME/.codex/config.toml
 ```
+Remember to ignore `.env` files via `.gitignore`.
 
-スクショ風にヘッダを寄せたい場合:
+## ⌨️ Key Bindings
+- `q`: quit the HUD
+- `r`: reset transient state (activity + recent tools)
 
-```bash
-npm run dev -- --today --follow-latest --title "Codex HUD" --model-label "gpt-5.2-codex"
-```
+## 📚 Additional Docs
+- Observed rollout JSONL schema: [`docs/log-schema.md`](docs/log-schema.md)
 
-### 特定のrolloutを追尾
+---
 
-```bash
-npm run dev -- --file "$HOME/.codex/sessions/2026/01/03/rollout-2026-01-03T06-34-19-019b80a2-00cf-77d2-8fd7-ad3dbf7b9d02.jsonl"
-```
-
-## キー
-- `q`: 終了
-- `r`: transient stateをリセット（tools/activity等）
-
-## スキーマ
-- [`docs/log-schema.md`](docs/log-schema.md)
+## Japanese Summary <a id="日本語"></a>
+See [`README_JP.md`](README_JP.md) for the Japanese version.
 

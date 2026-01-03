@@ -4,6 +4,7 @@ import { startFollowLatest } from "../watch/followLatest.js";
 import { startTailer } from "../tail/tailJsonl.js";
 import { parseRecord } from "../parse/events.js";
 import { renderStateToUi } from "./ui.js";
+import { findGitRoot, gitStatusShort } from "../git/gitStatus.js";
 
 export type RunHudOptions = {
   sessionsRootDir: string;
@@ -20,6 +21,8 @@ export type RunHudOptions = {
 
 export function runHud(opts: RunHudOptions): void {
   const store = createStore();
+  let gitTimer: NodeJS.Timeout | undefined;
+  let gitBusy = false;
 
   const screen = blessed.screen({
     smartCSR: true,
@@ -55,6 +58,21 @@ export function runHud(opts: RunHudOptions): void {
         const rec = parseRecord(line);
         if (!rec) return;
         store.ingest(rec);
+
+        // initial: when we first learn cwd, fetch git status once
+        if (rec.kind === "session_meta" || rec.kind === "turn_context") {
+          scheduleGitRefresh("context");
+        }
+
+        // after successful write/edit, refresh git status
+        if (rec.kind === "tool_call" && rec.call.kind === "end") {
+          const latest = store.getState().recentTools[0];
+          if (latest && latest.callId === rec.call.callId) {
+            if ((latest.toolKind === "write" || latest.toolKind === "edit") && latest.status !== "fail") {
+              scheduleGitRefresh(latest.toolKind);
+            }
+          }
+        }
       },
       onError: (err) => {
         const msg =
@@ -99,6 +117,7 @@ export function runHud(opts: RunHudOptions): void {
   tick();
 
   function cleanup(): void {
+    if (gitTimer) clearTimeout(gitTimer);
     clearInterval(interval);
     if (stopFollow) stopFollow();
     if (stopTail) stopTail();
@@ -106,6 +125,48 @@ export function runHud(opts: RunHudOptions): void {
       screen.destroy();
     } catch {
       // ignore
+    }
+  }
+
+  function scheduleGitRefresh(reason: string): void {
+    if (gitTimer) return; // coalesce
+    gitTimer = setTimeout(() => {
+      gitTimer = undefined;
+      void refreshGit(reason);
+    }, 250);
+  }
+
+  async function refreshGit(reason: string): Promise<void> {
+    if (gitBusy) return;
+    gitBusy = true;
+    store.setGitStatusPending(true);
+    const st = store.getState();
+    const cwd = st.turnContext?.cwd ?? st.sessionMeta?.cwd;
+    const now = Date.now();
+    try {
+      if (!cwd) {
+        store.setGitStatusError("git: cwd unknown", now);
+        return;
+      }
+      const root = st.gitRepoRoot ?? (await findGitRoot(cwd));
+      store.setGitRepoRoot(root);
+      if (!root) {
+        store.setGitStatus([], now);
+        store.setGitStatusError("git: not a repository", now);
+        return;
+      }
+      const lines = await gitStatusShort(root);
+      store.setGitStatus(lines, now);
+      if (lines.length === 0) {
+        // keep empty but clear error
+      }
+      // optional debug in activity
+      // store.addActivity(`git refresh (${reason})`);
+    } catch (e) {
+      store.setGitStatusError(`git error (${reason})`, now);
+    } finally {
+      store.setGitStatusPending(false);
+      gitBusy = false;
     }
   }
 }

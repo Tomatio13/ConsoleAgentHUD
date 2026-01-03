@@ -23,7 +23,14 @@ export type SessionState = {
   lastActivity?: string;
   hudStartedAt: number;
   lastEventAt?: number;
+  // Still used for pseudo-steps (optional). Can be hidden in UI.
   todos: Array<{ text: string; status: "doing" | "done" }>;
+  // Git status (real, via `git status -s`)
+  gitRepoRoot?: string;
+  gitStatusLines: string[];
+  gitStatusError?: string;
+  gitStatusUpdatedAt?: number;
+  gitStatusPending?: boolean;
 };
 
 const RECENT_TOOLS_MAX = 30;
@@ -36,6 +43,7 @@ export function createStore() {
     activity: [],
     hudStartedAt: Date.now(),
     todos: [],
+    gitStatusLines: [],
   };
 
   function setActiveFile(file: string) {
@@ -67,6 +75,7 @@ export function createStore() {
     state.activity = [];
     state.lastActivity = undefined;
     state.todos = [];
+    // keep git status (not transient)
   }
 
   function ingest(rec: ParsedRecord) {
@@ -105,8 +114,9 @@ export function createStore() {
             state.toolsById.delete(existing.callId);
             state.recentTools.unshift(existing);
             if (state.recentTools.length > RECENT_TOOLS_MAX) state.recentTools.pop();
+
+            // git status is updated in runHud when write/edit completes
           } else {
-            // end without start: still record as recent
             const run: ToolRun = {
               callId: rec.call.callId,
               toolName: "unknown",
@@ -123,7 +133,6 @@ export function createStore() {
         }
         break;
       case "unknown":
-        // ignore
         break;
     }
   }
@@ -132,7 +141,36 @@ export function createStore() {
     return state;
   }
 
-  return { ingest, getState, setActiveFile, addActivity, resetTransient };
+  function setGitRepoRoot(root?: string) {
+    state.gitRepoRoot = root;
+  }
+
+  function setGitStatus(lines: string[], updatedAt: number) {
+    state.gitStatusLines = lines;
+    state.gitStatusUpdatedAt = updatedAt;
+    state.gitStatusError = undefined;
+  }
+
+  function setGitStatusError(msg: string, updatedAt: number) {
+    state.gitStatusError = msg;
+    state.gitStatusUpdatedAt = updatedAt;
+  }
+
+  function setGitStatusPending(p: boolean) {
+    state.gitStatusPending = p;
+  }
+
+  return {
+    ingest,
+    getState,
+    setActiveFile,
+    addActivity,
+    resetTransient,
+    setGitRepoRoot,
+    setGitStatus,
+    setGitStatusError,
+    setGitStatusPending,
+  };
 }
 
 function inferStatus(output?: string): "success" | "fail" | "unknown" {
