@@ -38,7 +38,8 @@ Codex HUD tails Codex CLI rollout logs (`~/.codex/sessions/YYYY/MM/DD/rollout-*.
 
 ## 🛠️ Setup
 ```bash
-cd /home/masato/Docker/CodexHud
+git clone https://github.com/Tomatio13/CodexHud.git
+cd CodexHud
 npm install
 ```
 

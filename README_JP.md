@@ -36,7 +36,8 @@ Codex CLI のセッションログ（`~/.codex/sessions/YYYY/MM/DD/rollout-*.jso
 
 ## 🛠️ セットアップ
 ```bash
-cd /home/masato/Docker/CodexHud
+git clone https://github.com/Tomatio13/CodexHud.git
+cd CodexHud
 npm install
 ```
 
