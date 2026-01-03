@@ -41,6 +41,26 @@ cd CodexHud
 npm install
 ```
 
+## 🌐 任意ディレクトリから起動する
+開発中は `CodexHud` 直下で `npm run dev` を叩く想定ですが、ビルド済みバイナリをグローバルへリンクすると、どのディレクトリからでも HUD を起動できます。
+
+1. 1 度ビルドして `dist/index.js` を生成  
+   ```bash
+   npm run build
+   ```
+2. `npm link` で CLI 名（`codex-hud`）をグローバルへ登録  
+   ```bash
+   npm link
+   ```
+3. 以降は好きなディレクトリで `codex-hud` を実行  
+   ```bash
+   codex-hud --sessions-dir "$HOME/.codex/sessions" --today --follow-latest
+   ```
+
+- リンク解除は `npm unlink -g codex-hud`。  
+- コードを変更したら再度 `npm run build` を実行して最新の `dist/index.js` を反映してください。  
+- `codex-hud` というコマンド名を使いたくない場合は、`npm link --no-bin-links` 後に `alias hud-dev='node /path/to/CodexHud/dist/index.js'` のようなエイリアスを `.zshrc` へ追加する方法でも同じ効果が得られます。
+
 ## 🚀 起動例
 - 最新の日付ディレクトリから自動追尾（推奨）
   ```bash

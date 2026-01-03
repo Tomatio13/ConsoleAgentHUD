@@ -43,6 +43,26 @@ cd CodexHud
 npm install
 ```
 
+## 🌐 Run from any directory
+During development we typically run `npm run dev` inside `CodexHud`, but you can globally link the built CLI once and invoke it from any directory.
+
+1. Build the project so `dist/index.js` exists  
+   ```bash
+   npm run build
+   ```
+2. Link the CLI globally (registers the `codex-hud` command)  
+   ```bash
+   npm link
+   ```
+3. Run it wherever you like  
+   ```bash
+   codex-hud --sessions-dir "$HOME/.codex/sessions" --today --follow-latest
+   ```
+
+- Unlink with `npm unlink -g codex-hud` when you no longer need the global command.  
+- After modifying source code, re-run `npm run build` so the linked binary stays in sync.  
+- If you prefer a custom command name, run `npm link --no-bin-links` and add an alias such as `alias hud-dev='node /path/to/CodexHud/dist/index.js'` to your shell config.
+
 ## 🚀 Usage
 - Follow the latest rollout of today (recommended):
   ```bash

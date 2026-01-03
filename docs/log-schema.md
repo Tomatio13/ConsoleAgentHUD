@@ -73,6 +73,7 @@
 - **主なフィールド（終了）**:
   - `payload.call_id`（開始と紐付け）
   - `payload.output`: 文字列（例: `Exit code: 0 ...`）
+  - `payload.duration_ms`: Codex CLIが付与する場合あり
 
 ### `payload.type: "custom_tool_call"` / `"custom_tool_call_output"`
 - **用途**: MCP/拡張ツールの呼び出し（開始/終了）。
@@ -83,6 +84,14 @@
 - **主なフィールド（終了）**:
   - `payload.call_id`
   - `payload.output`（JSON文字列のことがある）
+  - `payload.duration_ms`
+
+### HUD派生: README_JP「ツール一覧」の根拠
+- `call_id` をキーに開始/終了イベントを照合し、未終了レコードを「進行中」、完了済みを「直近完了」としてHUDに割り当てる。
+- 経過時間: 進行中は `now - start.timestamp`、終了後は `payload.duration_ms` があればそれを採用し、なければ `end.timestamp - start.timestamp` を再計算する。
+- 成功/失敗マーク: `function_call_output` / `custom_tool_call_output` の `payload.output` から `Exit code: 0` や `Error` 文字列を簡易パースして決定（失敗時は×、成功時は✓）。
+- MCP判定: `custom_*` 系イベントを検出した場合、HUD上で 🧰 アイコンを付与。
+- 並列実行は `call_id` が異なるレコードを同時に保持することで実現し、各アイテムに経過時間を個別表示する。
 
 ### `payload.type: "ghost_snapshot"`
 - **用途**: 変更前のスナップショット（git関連）。

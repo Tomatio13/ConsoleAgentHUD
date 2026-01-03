@@ -17,7 +17,7 @@ export function buildTodaySessionsDir(root: string, dateOverride?: string): stri
     return path.join(root, m[1], m[2], m[3]);
   }
 
-  const out = execSync("date -u +%Y-%m-%d", { encoding: "utf8" }).trim();
+  const out = execSync("date +%Y-%m-%d", { encoding: "utf8" }).trim();
   const [y, mo, d] = out.split("-");
   if (!y || !mo || !d) throw new Error(`Failed to parse date output: ${out}`);
   return path.join(root, y, mo, d);
