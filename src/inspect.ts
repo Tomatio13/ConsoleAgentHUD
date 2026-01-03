@@ -30,7 +30,12 @@ for await (const line of rl) {
 }
 
 const state = store.getState();
-const activeTools = Array.from(state.toolsById.values()).map((t) => ({ tool: t.toolName, callId: t.callId }));
+const activeTools = Array.from(state.toolsById.values()).map((t) => ({
+  tool: t.toolName,
+  label: t.toolLabel,
+  kind: t.toolKind,
+  callId: t.callId,
+}));
 
 const summary = {
   file: state.activeFile,
@@ -40,6 +45,8 @@ const summary = {
   activeTools,
   recentTools: state.recentTools.slice(0, 5).map((t) => ({
     tool: t.toolName,
+    label: t.toolLabel,
+    kind: t.toolKind,
     status: t.status,
     durationMs: t.durationMs,
   })),

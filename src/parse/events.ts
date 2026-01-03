@@ -39,6 +39,8 @@ export type ToolCallStart = {
   kind: "start";
   callId: string;
   toolName: string;
+  toolLabel?: string;
+  toolKind?: "mcp" | "read" | "write" | "edit" | "grep" | "glob" | "task" | "tool";
 };
 
 export type ToolCallEnd = {
@@ -179,8 +181,21 @@ export function parseRecord(line: string): ParsedRecord | undefined {
     if (innerType === "function_call" || innerType === "custom_tool_call") {
       const callId = asString(p.call_id);
       const toolName = asString(p.name) ?? innerType;
+      const args = asString(p.arguments);
+      const input = asString(p.input);
       if (callId) {
-        return { kind: "tool_call", ts, call: { kind: "start", callId, toolName } };
+        const desc = describeToolStart(toolName, args, input);
+        return {
+          kind: "tool_call",
+          ts,
+          call: {
+            kind: "start",
+            callId,
+            toolName,
+            toolLabel: desc?.label,
+            toolKind: desc?.kind,
+          },
+        };
       }
     }
 
@@ -194,5 +209,69 @@ export function parseRecord(line: string): ParsedRecord | undefined {
   }
 
   return { kind: "unknown", ts, rawType: type };
+}
+
+function describeToolStart(
+  toolName: string,
+  argsJson?: string,
+  input?: string
+): { kind: ToolCallStart["toolKind"]; label: string } | undefined {
+  if (toolName.startsWith("mcp_") || toolName.startsWith("mcp__")) {
+    return { kind: "mcp", label: toolName };
+  }
+
+  if (toolName === "apply_patch" && input) {
+    const updates = Array.from(input.matchAll(/^\*\*\* (Add|Update) File:\s+(.+)$/gm)).map((m) => ({
+      action: m[1],
+      file: m[2]?.trim(),
+    }));
+    const files = updates.map((u) => u.file).filter(Boolean) as string[];
+    const first = files[0];
+    if (first) {
+      const action = updates[0]?.action;
+      const kind: ToolCallStart["toolKind"] = action === "Add" ? "write" : "edit";
+      const prefix = action === "Add" ? "Write" : "Edit";
+      const more = files.length > 1 ? ` (+${files.length - 1})` : "";
+      return { kind, label: `${prefix}: ${first}${more}` };
+    }
+  }
+
+  // Try decode shell_command args to infer Read/Write/etc.
+  if (toolName === "shell_command" && argsJson) {
+    try {
+      const args = JSON.parse(argsJson) as { command?: string; workdir?: string };
+      const cmd = args.command ?? "";
+      const cmdTrim = cmd.trim();
+
+      // Grep-ish
+      if (/^rg\b/.test(cmdTrim)) return { kind: "grep", label: `Grep: ${shrink(cmdTrim)}` };
+
+      const readMatch =
+        /^(?:sed\s+-n\s+['"][^'"]+['"]\s+|cat\s+|head(?:\s+-\S+)?\s+|tail(?:\s+-\S+)?\s+)(\S+)\s*$/.exec(cmdTrim);
+      if (readMatch?.[1]) return { kind: "read", label: `Read: ${readMatch[1]}` };
+
+      const lsMatch = /^ls\b/.test(cmdTrim);
+      if (lsMatch) return { kind: "glob", label: `List: ${shrink(cmdTrim)}` };
+
+      const writeMatch = /^(cp|mv|rm|mkdir|touch)\b/.exec(cmdTrim);
+      if (writeMatch) return { kind: "write", label: `Write: ${shrink(cmdTrim)}` };
+
+      return { kind: "task", label: `Task: ${shrink(cmdTrim)}` };
+    } catch {
+      // ignore
+    }
+  }
+
+  // Some tool names map directly
+  if (toolName === "read_file") return { kind: "read", label: "Read" };
+  if (toolName === "list_dir") return { kind: "glob", label: "List" };
+  if (toolName === "grep") return { kind: "grep", label: "Grep" };
+
+  return { kind: "tool", label: toolName };
+}
+
+function shrink(s: string): string {
+  const t = s.replace(/\s+/g, " ").trim();
+  return t.length > 60 ? `${t.slice(0, 60)}…` : t;
 }
 

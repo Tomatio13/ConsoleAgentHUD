@@ -1,5 +1,6 @@
 import { Command } from "commander";
 import { buildTodaySessionsDir } from "./utils/sessionsDir.js";
+import { countMcpServersFromConfigToml } from "./utils/mcpCount.js";
 import { runHud } from "./ui/runHud.js";
 
 const program = new Command();
@@ -15,6 +16,9 @@ program
   .option("--tail-kb <kb>", "read only last N KB on start (0 = full)", "256")
   .option("--poll-ms <ms>", "poll interval for tailer", "200")
   .option("--redact", "redact long text in activity/log panels", false)
+  .option("--title <title>", "HUD title", "Codex HUD")
+  .option("--model-label <label>", "override model label (e.g. opus)", undefined)
+  .option("--mcp <n>", "override mcp count in header", undefined)
   .parse(process.argv);
 
 type Opts = {
@@ -26,6 +30,9 @@ type Opts = {
   tailKb: string;
   pollMs: string;
   redact?: boolean;
+  title?: string;
+  modelLabel?: string;
+  mcp?: string;
 };
 
 const opts = program.opts<Opts>();
@@ -49,6 +56,16 @@ if (!Number.isFinite(pollMs) || pollMs < 20) {
 const dayDir =
   opts.today && !opts.file ? buildTodaySessionsDir(opts.sessionsDir, opts.date) : undefined;
 
+const defaultCodexConfigPath = process.env.HOME ? `${process.env.HOME}/.codex/config.toml` : undefined;
+let inferredMcpCount: number | undefined;
+if (opts.mcp == null && defaultCodexConfigPath) {
+  try {
+    inferredMcpCount = countMcpServersFromConfigToml(defaultCodexConfigPath);
+  } catch {
+    inferredMcpCount = undefined;
+  }
+}
+
 runHud({
   sessionsRootDir: opts.sessionsDir,
   dayDir,
@@ -57,5 +74,8 @@ runHud({
   tailBytes: tailKb * 1024,
   pollMs,
   redact: Boolean(opts.redact),
+  title: opts.title ?? "Codex HUD",
+  modelLabel: opts.modelLabel,
+  mcpCount: opts.mcp != null ? Number(opts.mcp) : inferredMcpCount,
 });
 

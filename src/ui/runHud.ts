@@ -13,6 +13,9 @@ export type RunHudOptions = {
   tailBytes: number;
   pollMs: number;
   redact: boolean;
+  title: string;
+  modelLabel?: string;
+  mcpCount?: number;
 };
 
 export function runHud(opts: RunHudOptions): void {
@@ -34,7 +37,7 @@ export function runHud(opts: RunHudOptions): void {
 
   screen.key(["r"], () => {
     store.resetTransient();
-    ui.log("reloaded transient state");
+    store.addActivity("reloaded transient state");
   });
 
   let stopFollow: (() => void) | undefined;
@@ -43,7 +46,7 @@ export function runHud(opts: RunHudOptions): void {
   function attachFile(filePath: string): void {
     if (stopTail) stopTail();
     store.setActiveFile(filePath);
-    ui.log(`follow: ${filePath}`);
+    store.addActivity(`follow: ${filePath}`);
     stopTail = startTailer({
       filePath,
       tailBytes: opts.tailBytes,
@@ -51,10 +54,6 @@ export function runHud(opts: RunHudOptions): void {
       onLine: (line) => {
         const rec = parseRecord(line);
         if (!rec) return;
-        if (rec.kind === "activity") {
-          const msg = opts.redact ? rec.activity.text.slice(0, 240) : rec.activity.text;
-          ui.activity.log(msg);
-        }
         store.ingest(rec);
       },
       onError: (err) => {
@@ -73,21 +72,26 @@ export function runHud(opts: RunHudOptions): void {
     stopFollow = startFollowLatest({
       dayDir: opts.dayDir,
       onActiveFile: attachFile,
-      onInfo: (msg) => ui.log(msg),
+      onInfo: (msg) => store.addActivity(`[watch] ${msg}`),
       onError: (err) => {
         const msg =
           err && typeof err === "object" && "message" in err
             ? String((err as any).message)
             : String(err);
-        ui.log(`watch error: ${msg}`);
+        store.addActivity(`watch error: ${msg}`);
       },
     });
   } else {
-    ui.log("No input selected. Use --file or --today --follow-latest");
+    store.addActivity("No input selected. Use --file or --today --follow-latest");
   }
 
   const tick = () => {
-    renderStateToUi.update(ui, store.getState(), { redact: opts.redact });
+    renderStateToUi.update(ui, store.getState(), {
+      redact: opts.redact,
+      title: opts.title,
+      modelLabel: opts.modelLabel,
+      mcpCount: opts.mcpCount,
+    });
     screen.render();
   };
 

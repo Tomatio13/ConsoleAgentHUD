@@ -17,6 +17,12 @@ npm install
 npm run dev -- --sessions-dir "$HOME/.codex/sessions" --today --follow-latest
 ```
 
+スクショ風にヘッダを寄せたい場合:
+
+```bash
+npm run dev -- --today --follow-latest --title "Codex HUD" --model-label "gpt-5.2-codex"
+```
+
 ### 特定のrolloutを追尾
 
 ```bash

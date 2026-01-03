@@ -2,7 +2,9 @@ import type { ParsedRecord, SessionMeta, TokenCount, TurnContext } from "../pars
 
 export type ToolRun = {
   callId: string;
-  toolName: string;
+  toolName: string; // raw tool name
+  toolLabel: string; // display label (e.g. "Read: foo.ts")
+  toolKind?: "mcp" | "read" | "write" | "edit" | "grep" | "glob" | "task" | "tool";
   startTs: number;
   endTs?: number;
   durationMs?: number;
@@ -19,6 +21,9 @@ export type SessionState = {
   recentTools: ToolRun[];
   activity: string[];
   lastActivity?: string;
+  hudStartedAt: number;
+  lastEventAt?: number;
+  todos: Array<{ text: string; status: "doing" | "done" }>;
 };
 
 const RECENT_TOOLS_MAX = 30;
@@ -29,6 +34,8 @@ export function createStore() {
     toolsById: new Map(),
     recentTools: [],
     activity: [],
+    hudStartedAt: Date.now(),
+    todos: [],
   };
 
   function setActiveFile(file: string) {
@@ -36,9 +43,22 @@ export function createStore() {
   }
 
   function addActivity(text: string) {
+    state.lastEventAt = Date.now();
     state.lastActivity = text;
     state.activity.push(text);
     if (state.activity.length > ACTIVITY_MAX) state.activity.splice(0, state.activity.length - ACTIVITY_MAX);
+
+    // Pseudo Todo: treat **...** activity as a step.
+    const m = /^\*\*(.+?)\*\*$/.exec(text.trim());
+    if (m) {
+      const step = m[1].trim();
+      const last = state.todos[state.todos.length - 1];
+      if (!last || last.text !== step) {
+        if (last && last.status === "doing") last.status = "done";
+        state.todos.push({ text: step, status: "doing" });
+        if (state.todos.length > 20) state.todos.splice(0, state.todos.length - 20);
+      }
+    }
   }
 
   function resetTransient() {
@@ -46,9 +66,11 @@ export function createStore() {
     state.recentTools = [];
     state.activity = [];
     state.lastActivity = undefined;
+    state.todos = [];
   }
 
   function ingest(rec: ParsedRecord) {
+    state.lastEventAt = rec.ts;
     switch (rec.kind) {
       case "session_meta":
         state.sessionMeta = rec.meta;
@@ -67,6 +89,8 @@ export function createStore() {
           const run: ToolRun = {
             callId: rec.call.callId,
             toolName: rec.call.toolName,
+            toolLabel: rec.call.toolLabel ?? rec.call.toolName,
+            toolKind: rec.call.toolKind,
             startTs: rec.ts,
             status: "running",
           };
@@ -86,6 +110,7 @@ export function createStore() {
             const run: ToolRun = {
               callId: rec.call.callId,
               toolName: "unknown",
+              toolLabel: "unknown",
               startTs: rec.ts,
               endTs: rec.ts,
               durationMs: 0,

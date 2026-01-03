@@ -4,17 +4,24 @@ import type { SessionState, ToolRun } from "../state/store.js";
 export type UiLayout = {
   screen: blessed.Widgets.Screen;
   header: blessed.Widgets.BoxElement;
-  tokensBox: blessed.Widgets.BoxElement;
-  tokensBar: blessed.Widgets.BoxElement;
-  toolsActive: blessed.Widgets.ListElement;
-  toolsRecent: blessed.Widgets.ListElement;
-  activity: blessed.Widgets.Log;
-  session: blessed.Widgets.BoxElement;
-  log: (msg: string) => void;
+  metaLine: blessed.Widgets.BoxElement;
+  cwdLine: blessed.Widgets.BoxElement;
+  contextLabel: blessed.Widgets.BoxElement;
+  contextBar: blessed.Widgets.BoxElement;
+  contextPercent: blessed.Widgets.BoxElement;
+  contextNumbers: blessed.Widgets.BoxElement;
+  toolsLabel: blessed.Widgets.BoxElement;
+  toolsList: blessed.Widgets.ListElement;
+  agentsLabel: blessed.Widgets.BoxElement;
+  agentsBox: blessed.Widgets.BoxElement;
+  todoLabel: blessed.Widgets.BoxElement;
+  todoBox: blessed.Widgets.BoxElement;
+  footer: blessed.Widgets.BoxElement;
 };
 
 export const renderStateToUi = {
   createLayout(screen: blessed.Widgets.Screen): UiLayout {
+    // fixed, screenshot-like vertical stack for ~32 rows
     const header = blessed.box({
       parent: screen,
       top: 0,
@@ -22,182 +29,287 @@ export const renderStateToUi = {
       width: "100%",
       height: 1,
       tags: true,
-      style: { fg: "white", bg: "blue" },
-      content: " Codex HUD  (q:quit, r:reset transient) ",
+      style: { fg: "white" },
+      content: "",
     });
 
-    const leftWidth = "55%";
-    const rightLeft = "55%";
-
-    const activity = blessed.log({
+    const metaLine = blessed.box({
       parent: screen,
-      top: 1,
+      top: 2,
       left: 0,
-      width: leftWidth,
-      height: "100%-1",
-      border: "line",
-      label: " Activity ",
-      tags: false,
-      scrollback: 200,
-      keys: true,
-      mouse: true,
-      alwaysScroll: true,
-      scrollbar: { ch: " " },
-    });
-
-    const tokensBox = blessed.box({
-      parent: screen,
-      top: 1,
-      left: rightLeft,
-      width: "45%",
-      height: 5,
-      border: "line",
-      label: " Context / Tokens ",
-      tags: true,
-    });
-
-    const tokensBar = blessed.box({
-      parent: tokensBox,
-      top: 1,
-      left: 1,
-      width: "100%-2",
+      width: "100%",
       height: 1,
       tags: true,
+      style: { fg: "white" },
       content: "",
     });
 
-    const toolsActive = blessed.list({
+    const cwdLine = blessed.box({
+      parent: screen,
+      top: 4,
+      left: 0,
+      width: "100%",
+      height: 1,
+      tags: true,
+      style: { fg: "white" },
+      content: "",
+    });
+
+    const contextLabel = blessed.box({
       parent: screen,
       top: 6,
-      left: rightLeft,
-      width: "45%",
-      height: "40%",
-      border: "line",
-      label: " Tools (Active) ",
-      keys: true,
-      mouse: true,
-      items: [],
-      style: { selected: { bg: "green", fg: "black" } },
-    });
-
-    const toolsRecent = blessed.list({
-      parent: screen,
-      top: "46%",
-      left: rightLeft,
-      width: "45%",
-      height: "34%",
-      border: "line",
-      label: " Tools (Recent) ",
-      keys: true,
-      mouse: true,
-      items: [],
-      style: { selected: { bg: "green", fg: "black" } },
-    });
-
-    const session = blessed.box({
-      parent: screen,
-      top: "80%",
-      left: rightLeft,
-      width: "45%",
-      height: "20%",
-      border: "line",
-      label: " Session ",
+      left: 0,
+      width: "100%",
+      height: 1,
       tags: true,
+      style: { fg: "white" },
+      content: "{bold}Context{/bold}",
+    });
+
+    const contextBar = blessed.box({
+      parent: screen,
+      top: 7,
+      left: 0,
+      width: "70%",
+      height: 1,
+      tags: true,
+      style: { fg: "white" },
       content: "",
+    });
+
+    const contextPercent = blessed.box({
+      parent: screen,
+      top: 7,
+      left: "70%",
+      width: "30%",
+      height: 1,
+      tags: true,
+      style: { fg: "white" },
+      content: "",
+    });
+
+    const contextNumbers = blessed.box({
+      parent: screen,
+      top: 8,
+      left: 0,
+      width: "100%",
+      height: 1,
+      tags: true,
+      style: { fg: "white" },
+      content: "",
+    });
+
+    const toolsLabel = blessed.box({
+      parent: screen,
+      top: 10,
+      left: 0,
+      width: "100%",
+      height: 1,
+      tags: true,
+      style: { fg: "white" },
+      content: "",
+    });
+
+    const toolsList = blessed.list({
+      parent: screen,
+      top: 11,
+      left: 0,
+      width: "100%",
+      height: 10,
+      tags: true,
+      // Keep selection background the same as terminal default (avoid bright green highlight)
+      style: { fg: "white", selected: { bg: "default", fg: "white" } },
+      keys: true,
+      mouse: true,
+      items: [],
+    });
+
+    const agentsLabel = blessed.box({
+      parent: screen,
+      top: 22,
+      left: 0,
+      width: "100%",
+      height: 1,
+      tags: true,
+      style: { fg: "white" },
+      content: "",
+    });
+
+    const agentsBox = blessed.box({
+      parent: screen,
+      top: 23,
+      left: 0,
+      width: "100%",
+      height: 4,
+      tags: true,
+      style: { fg: "white" },
+      content: "",
+    });
+
+    const todoLabel = blessed.box({
+      parent: screen,
+      top: 28,
+      left: 0,
+      width: "100%",
+      height: 1,
+      tags: true,
+      style: { fg: "white" },
+      content: "{bold}Todo{/bold}",
+    });
+
+    const todoBox = blessed.box({
+      parent: screen,
+      top: 29,
+      left: 0,
+      width: "100%",
+      height: "100%-30",
+      tags: true,
+      style: { fg: "white" },
+      content: "",
+    });
+
+    const footer = blessed.box({
+      parent: screen,
+      bottom: 0,
+      left: 0,
+      width: "100%",
+      height: 1,
+      tags: true,
+      style: { fg: "gray" },
+      content: "q:quit  r:reset transient",
     });
 
     return {
       screen,
       header,
-      tokensBox,
-      tokensBar,
-      toolsActive,
-      toolsRecent,
-      activity,
-      session,
-      log: (msg) => activity.log(`[hud] ${msg}`),
+      metaLine,
+      cwdLine,
+      contextLabel,
+      contextBar,
+      contextPercent,
+      contextNumbers,
+      toolsLabel,
+      toolsList,
+      agentsLabel,
+      agentsBox,
+      todoLabel,
+      todoBox,
+      footer,
     };
   },
 
-  update(ui: UiLayout, state: SessionState, opts: { redact: boolean }) {
+  update(
+    ui: UiLayout,
+    state: SessionState,
+    opts: { redact: boolean; title: string; modelLabel?: string; mcpCount?: number }
+  ) {
+    const uptimeSec = Math.floor((Date.now() - state.hudStartedAt) / 1000);
+    ui.header.setContent(`{cyan-fg}${escapeTags(opts.title)}{/cyan-fg} (${uptimeSec}s) {green-fg}●{/green-fg}`);
+
+    const model = opts.modelLabel ?? state.turnContext?.model ?? "codex";
+    const mcp = Number.isFinite(opts.mcpCount) ? opts.mcpCount : 0;
+    ui.metaLine.setContent(`{magenta-fg}${escapeTags(model)}{/magenta-fg}  {yellow-fg}⚡{/yellow-fg}  MCP:${mcp}`);
+
+    const cwd = state.sessionMeta?.cwd ?? state.turnContext?.cwd ?? "(cwd unknown)";
+    ui.cwdLine.setContent(`📁 ${escapeTags(cwd)}`);
+
     const tokens = state.tokens;
     const modelWindow = tokens?.modelContextWindow ?? 0;
-    // Notes:
-    // - total_token_usage.total_tokens can exceed model_context_window (cumulative + cached), so prefer last_token_usage for "context-ish" display.
     const used =
       (modelWindow > 0 && tokens?.lastTotalTokens != null ? tokens.lastTotalTokens : tokens?.totalTokens) ?? 0;
     const left = modelWindow > 0 ? Math.max(0, modelWindow - used) : 0;
     const pct = modelWindow > 0 ? Math.min(1, Math.max(0, used / modelWindow)) : 0;
 
-    const sessionTotal = tokens?.totalTokens;
-    const sessionCached = tokens?.cachedInputTokens ?? 0;
-    const sessionApprox = sessionTotal != null ? Math.max(0, sessionTotal - sessionCached) : undefined;
+    ui.contextBar.setContent(progressBarGreen(pct, ui.contextBar.width as number));
+    ui.contextPercent.setContent(`{green-fg}${Math.round(pct * 100)}%{/green-fg} usage`);
+    ui.contextNumbers.setContent(`${fmtShort(used)} used • ${fmtShort(left)} left`);
 
-    ui.tokensBox.setContent(
-      [
-        `ctx_used: ${fmtInt(used)}  ctx_left: ${fmtInt(left)}`,
-        modelWindow ? `window: ${fmtInt(modelWindow)}  ${Math.round(pct * 100)}%` : "window: (unknown)",
-        sessionApprox != null ? `session_total(approx): ${fmtInt(sessionApprox)}` : "",
-      ]
-        .filter(Boolean)
-        .join("\n")
-    );
-    ui.tokensBar.setContent(progressBar(pct, ui.tokensBar.width as number));
+    const activeTools = Array.from(state.toolsById.values()).sort((a, b) => a.startTs - b.startTs);
+    const recentTools = state.recentTools.slice(0, 18);
+    ui.toolsLabel.setContent(`{bold}Tools (${activeTools.length + recentTools.length}){/bold}`);
 
-    // Active tools
-    const active = Array.from(state.toolsById.values())
-      .sort((a, b) => a.startTs - b.startTs)
-      .map((t) => `${t.toolName}  (${fmtMs(Date.now() - t.startTs)})`);
-    ui.toolsActive.setItems(active.length ? active : ["(none)"]);
+    const toolLines: string[] = [];
+    for (const t of recentTools) toolLines.push(renderToolLine(t, false));
+    for (const t of activeTools) toolLines.unshift(renderToolLine(t, true));
+    ui.toolsList.setItems(toolLines.length ? toolLines : ["(none)"]);
 
-    // Recent tools
-    const recent = state.recentTools.map(renderRecentTool);
-    ui.toolsRecent.setItems(recent.length ? recent : ["(none)"]);
-
-    // Activity: append new lines since last tick
-    // We use log widget; it keeps its own buffer.
-    // Here we only show lastActivity in header-ish? For simplicity, rely on log() calls from store updates.
-    // But to support reload after file switch, we can re-render latest items if widget is empty.
-    if ((ui.activity as any).lines?.length === 0 && state.activity.length) {
-      for (const a of state.activity) ui.activity.log(opts.redact ? redact(a) : a);
+    const agentsActive = activeTools.length;
+    ui.agentsLabel.setContent(`{bold}Agents ({yellow-fg}${agentsActive} active{/yellow-fg}){/bold}`);
+    const agentLines: string[] = [];
+    if (agentsActive > 0) {
+      for (const t of activeTools.slice(0, 2)) {
+        agentLines.push(`{magenta-fg}${escapeTags(t.toolName)}{/magenta-fg} (${fmtMs(Date.now() - t.startTs)})`);
+      }
+    } else {
+      agentLines.push("{gray-fg}(none){/gray-fg}");
     }
+    if (state.lastActivity) {
+      agentLines.push(
+        `  {gray-fg}→ ${escapeTags(opts.redact ? redact(state.lastActivity) : state.lastActivity)}{/gray-fg}`
+      );
+    }
+    ui.agentsBox.setContent(agentLines.join("\n"));
 
-    const meta = state.sessionMeta;
-    const ctx = state.turnContext;
-    const sessionLines: string[] = [];
-    if (state.activeFile) sessionLines.push(`file: ${state.activeFile}`);
-    if (meta?.cwd) sessionLines.push(`cwd: ${meta.cwd}`);
-    if (meta?.cli_version) sessionLines.push(`cli: ${meta.cli_version}`);
-    if (ctx?.model) sessionLines.push(`model: ${ctx.model}`);
-    if (meta?.git?.branch || meta?.git?.commit_hash) sessionLines.push(`git: ${meta.git?.branch ?? ""} ${meta.git?.commit_hash ?? ""}`.trim());
-    ui.session.setContent(sessionLines.join("\n") || "(no session meta yet)");
+    const todos = state.todos.slice(-4);
+    const todoLines = todos.map((td) => {
+      const box = td.status === "done" ? "{green-fg}[x]{/green-fg}" : "{yellow-fg}[•]{/yellow-fg}";
+      return `${box} ${escapeTags(td.text)}`;
+    });
+    ui.todoBox.setContent(todoLines.join("\n") || "{gray-fg}(no todo inferred yet){/gray-fg}");
   },
 };
-
-function fmtInt(n: number): string {
-  return new Intl.NumberFormat("en-US").format(n);
-}
 
 function fmtMs(ms: number): string {
   if (ms < 1000) return `${ms}ms`;
   return `${(ms / 1000).toFixed(1)}s`;
 }
 
-function renderRecentTool(t: ToolRun): string {
+function renderToolLine(t: ToolRun, running: boolean): string {
+  const isMcp = t.toolKind === "mcp" || isMcpTool(t.toolName);
+  const baseLabel = t.toolLabel || t.toolName;
+  const toolLabel = isMcp ? `🧰 ${baseLabel}` : baseLabel;
+  if (running) return `{yellow-fg}●{/yellow-fg} ${escapeTags(toolLabel)} (${fmtMs(Date.now() - t.startTs)})`;
   const dur = t.durationMs != null ? fmtMs(t.durationMs) : "?";
-  const status = t.status === "fail" ? "FAIL" : t.status === "success" ? "OK" : t.status.toUpperCase();
-  return `${status.padEnd(7)} ${t.toolName}  (${dur})`;
+  // MCP tools often don't expose a clear success/fail marker in logs; display without ✓/✗/•, just 🧰.
+  if (isMcp) return `${escapeTags(toolLabel)} (${dur})`;
+  const mark =
+    t.status === "success"
+      ? "{green-fg}✓{/green-fg}"
+      : t.status === "fail"
+        ? "{red-fg}✗{/red-fg}"
+        : "{gray-fg}•{/gray-fg}";
+  return `${mark} ${escapeTags(toolLabel)} (${dur})`;
 }
 
-function progressBar(pct: number, width: number): string {
+function progressBarGreen(pct: number, width: number): string {
   const w = Math.max(10, Math.min(60, width || 30));
   const filled = Math.round(pct * w);
-  const bar = "█".repeat(filled) + "░".repeat(Math.max(0, w - filled));
-  return `${bar} ${Math.round(pct * 100)}%`;
+  return (
+    "{green-fg}" +
+    "█".repeat(filled) +
+    "{/green-fg}" +
+    "{gray-fg}" +
+    "░".repeat(Math.max(0, w - filled)) +
+    "{/gray-fg}"
+  );
 }
 
 function redact(s: string): string {
   if (s.length <= 240) return s;
   return `${s.slice(0, 240)}…`;
+}
+
+function fmtShort(n: number): string {
+  if (n >= 1_000_000) return `${Math.round(n / 1_000_000)}m`;
+  if (n >= 1_000) return `${Math.round(n / 1_000)}k`;
+  return String(n);
+}
+
+function escapeTags(s: string): string {
+  return s.replaceAll("{", "\\{").replaceAll("}", "\\}");
+}
+
+function isMcpTool(name: string): boolean {
+  return name.startsWith("mcp_") || name.startsWith("mcp__");
 }
 
