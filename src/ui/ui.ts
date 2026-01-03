@@ -5,7 +5,9 @@ export type UiLayout = {
   screen: blessed.Widgets.Screen;
   header: blessed.Widgets.BoxElement;
   metaLine: blessed.Widgets.BoxElement;
+  policyLine: blessed.Widgets.BoxElement;
   cwdLine: blessed.Widgets.BoxElement;
+  rateLine: blessed.Widgets.BoxElement;
   contextLabel: blessed.Widgets.BoxElement;
   contextBar: blessed.Widgets.BoxElement;
   contextPercent: blessed.Widgets.BoxElement;
@@ -44,9 +46,21 @@ export const renderStateToUi = {
       content: "",
     });
 
+    const policyLine = blessed.box({
+      parent: screen,
+      top: 3,
+      left: 0,
+      width: "100%",
+      height: 1,
+      tags: true,
+      style: { fg: "gray" },
+      content: "",
+    });
+
     const cwdLine = blessed.box({
       parent: screen,
-      top: 4,
+      // Leave one blank line under policy line
+      top: 5,
       left: 0,
       width: "100%",
       height: 1,
@@ -55,9 +69,21 @@ export const renderStateToUi = {
       content: "",
     });
 
+    const rateLine = blessed.box({
+      parent: screen,
+      // Show rate limits under token breakdown (contextNumbers)
+      top: 10,
+      left: 0,
+      width: "100%",
+      height: 1,
+      tags: true,
+      style: { fg: "gray" },
+      content: "",
+    });
+
     const contextLabel = blessed.box({
       parent: screen,
-      top: 6,
+      top: 7,
       left: 0,
       width: "100%",
       height: 1,
@@ -68,7 +94,7 @@ export const renderStateToUi = {
 
     const contextBar = blessed.box({
       parent: screen,
-      top: 7,
+      top: 8,
       left: 0,
       width: "70%",
       height: 1,
@@ -79,7 +105,7 @@ export const renderStateToUi = {
 
     const contextPercent = blessed.box({
       parent: screen,
-      top: 7,
+      top: 8,
       left: "70%",
       width: "30%",
       height: 1,
@@ -90,7 +116,7 @@ export const renderStateToUi = {
 
     const contextNumbers = blessed.box({
       parent: screen,
-      top: 8,
+      top: 9,
       left: 0,
       width: "100%",
       height: 1,
@@ -101,7 +127,8 @@ export const renderStateToUi = {
 
     const toolsLabel = blessed.box({
       parent: screen,
-      top: 10,
+      // Leave one blank line under rate limits
+      top: 12,
       left: 0,
       width: "100%",
       height: 1,
@@ -112,7 +139,7 @@ export const renderStateToUi = {
 
     const toolsList = blessed.list({
       parent: screen,
-      top: 11,
+      top: 13,
       left: 0,
       width: "100%",
       height: 10,
@@ -126,7 +153,7 @@ export const renderStateToUi = {
 
     const agentsLabel = blessed.box({
       parent: screen,
-      top: 22,
+      top: 24,
       left: 0,
       width: "100%",
       height: 1,
@@ -137,7 +164,7 @@ export const renderStateToUi = {
 
     const agentsBox = blessed.box({
       parent: screen,
-      top: 23,
+      top: 25,
       left: 0,
       width: "100%",
       height: 4,
@@ -148,7 +175,7 @@ export const renderStateToUi = {
 
     const todoLabel = blessed.box({
       parent: screen,
-      top: 28,
+      top: 30,
       left: 0,
       width: "100%",
       height: 1,
@@ -159,10 +186,10 @@ export const renderStateToUi = {
 
     const todoBox = blessed.box({
       parent: screen,
-      top: 29,
+      top: 31,
       left: 0,
       width: "100%",
-      height: "100%-30",
+      height: "100%-31",
       tags: true,
       style: { fg: "white" },
       content: "",
@@ -183,7 +210,9 @@ export const renderStateToUi = {
       screen,
       header,
       metaLine,
+      policyLine,
       cwdLine,
+      rateLine,
       contextLabel,
       contextBar,
       contextPercent,
@@ -213,6 +242,11 @@ export const renderStateToUi = {
     const cwd = state.sessionMeta?.cwd ?? state.turnContext?.cwd ?? "(cwd unknown)";
     ui.cwdLine.setContent(`📁 ${escapeTags(cwd)}`);
 
+    const approval = state.turnContext?.approval_policy ?? "unknown";
+    const sandbox = state.turnContext?.sandboxType ?? "unknown";
+    const net = state.turnContext?.networkAccess === true ? "on" : "off";
+    ui.policyLine.setContent(`policy:${escapeTags(approval)}  sandbox:${escapeTags(sandbox)}  net:${net}`);
+
     const tokens = state.tokens;
     const modelWindow = tokens?.modelContextWindow ?? 0;
     const used =
@@ -222,7 +256,18 @@ export const renderStateToUi = {
 
     ui.contextBar.setContent(progressBarGreen(pct, ui.contextBar.width as number));
     ui.contextPercent.setContent(`{green-fg}${Math.round(pct * 100)}%{/green-fg} usage`);
-    ui.contextNumbers.setContent(`${fmtShort(used)} used • ${fmtShort(left)} left`);
+    const cached = tokens?.lastCachedInputTokens;
+    const fresh = cached != null ? Math.max(0, used - cached) : undefined;
+    ui.contextNumbers.setContent(
+      [
+        `${fmtShort(used)} used • ${fmtShort(left)} left`,
+        cached != null ? `cached ${fmtShort(cached)} • new ${fmtShort(fresh ?? 0)}` : "",
+      ]
+        .filter(Boolean)
+        .join("  ")
+    );
+
+    ui.rateLine.setContent(formatRateLimits(tokens));
 
     const activeTools = Array.from(state.toolsById.values()).sort((a, b) => a.startTs - b.startTs);
     const recentTools = state.recentTools.slice(0, 18);
@@ -231,7 +276,13 @@ export const renderStateToUi = {
     const toolLines: string[] = [];
     for (const t of recentTools) toolLines.push(renderToolLine(t, false));
     for (const t of activeTools) toolLines.unshift(renderToolLine(t, true));
-    ui.toolsList.setItems(toolLines.length ? toolLines : ["(none)"]);
+    // blessed.list does not clear leftover lines when item count shrinks, and short lines can leave tail garbage.
+    // So we: (1) pad each line with spaces, (2) fill up to list height with empty padded lines.
+    const hRaw = ui.toolsList.height as unknown;
+    const h = typeof hRaw === "number" && Number.isFinite(hRaw) ? Math.max(1, hRaw) : 10;
+    const padded = (toolLines.length ? toolLines : ["(none)"]).map((s) => s + " ".repeat(200));
+    while (padded.length < h) padded.push(" ".repeat(200));
+    ui.toolsList.setItems(padded);
 
     const agentsActive = activeTools.length;
     ui.agentsLabel.setContent(`{bold}Agents ({yellow-fg}${agentsActive} active{/yellow-fg}){/bold}`);
@@ -311,5 +362,43 @@ function escapeTags(s: string): string {
 
 function isMcpTool(name: string): boolean {
   return name.startsWith("mcp_") || name.startsWith("mcp__");
+}
+
+function formatRateLimits(tokens: SessionState["tokens"]): string {
+  if (!tokens) return "";
+  const now = Date.now();
+  const p = fmtRate(tokens.primaryUsedPercent, tokens.primaryWindowMinutes, tokens.primaryResetsAt, now);
+  const s = fmtRate(tokens.secondaryUsedPercent, tokens.secondaryWindowMinutes, tokens.secondaryResetsAt, now);
+  if (!p && !s) return "";
+  return `rate: ${p ?? "-"}  •  ${s ?? "-"}`;
+}
+
+function fmtRate(
+  usedPercent?: number,
+  windowMinutes?: number,
+  resetsAtSec?: number,
+  nowMs?: number
+): string | undefined {
+  if (usedPercent == null && resetsAtSec == null) return undefined;
+  const pct = usedPercent != null ? `${Math.round(usedPercent)}%` : "?%";
+  const win = windowMinutes != null ? `${Math.round(windowMinutes)}m` : "?m";
+  let until = "";
+  if (resetsAtSec != null && nowMs != null) {
+    const deltaMs = resetsAtSec * 1000 - nowMs;
+    until = ` in ${fmtDuration(deltaMs)}`;
+  }
+  return `${pct}/${win}${until}`;
+}
+
+function fmtDuration(ms: number): string {
+  if (!Number.isFinite(ms)) return "?";
+  if (ms <= 0) return "0m";
+  const totalMin = Math.ceil(ms / 60000);
+  const d = Math.floor(totalMin / (60 * 24));
+  const h = Math.floor((totalMin - d * 24 * 60) / 60);
+  const m = totalMin - d * 24 * 60 - h * 60;
+  if (d > 0) return `${d}d${h}h`;
+  if (h > 0) return `${h}h${m}m`;
+  return `${m}m`;
 }
 

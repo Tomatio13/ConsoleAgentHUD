@@ -22,6 +22,8 @@ export type TurnContext = {
   approval_policy?: string;
   model?: string;
   effort?: string;
+  sandboxType?: string;
+  networkAccess?: boolean;
 };
 
 export type TokenCount = {
@@ -33,6 +35,12 @@ export type TokenCount = {
   cachedInputTokens?: number;
   lastTotalTokens?: number;
   lastCachedInputTokens?: number;
+  primaryUsedPercent?: number;
+  primaryWindowMinutes?: number;
+  primaryResetsAt?: number; // unix seconds
+  secondaryUsedPercent?: number;
+  secondaryWindowMinutes?: number;
+  secondaryResetsAt?: number; // unix seconds
 };
 
 export type ToolCallStart = {
@@ -118,6 +126,7 @@ export function parseRecord(line: string): ParsedRecord | undefined {
 
   if (type === "turn_context") {
     const p = asObject(payload) ?? {};
+    const sandbox = asObject(p.sandbox_policy);
     return {
       kind: "turn_context",
       ts,
@@ -126,6 +135,8 @@ export function parseRecord(line: string): ParsedRecord | undefined {
         approval_policy: asString(p.approval_policy),
         model: asString(p.model),
         effort: asString(p.effort),
+        sandboxType: sandbox ? asString(sandbox.type) : undefined,
+        networkAccess: sandbox ? (sandbox.network_access === true) : undefined,
       },
     };
   }
@@ -137,6 +148,9 @@ export function parseRecord(line: string): ParsedRecord | undefined {
       const info = asObject(p.info) ?? {};
       const total = asObject(info.total_token_usage) ?? {};
       const last = asObject(info.last_token_usage) ?? {};
+      const rate = asObject(p.rate_limits) ?? {};
+      const primary = asObject(rate.primary) ?? {};
+      const secondary = asObject(rate.secondary) ?? {};
       return {
         kind: "token_count",
         ts,
@@ -149,6 +163,12 @@ export function parseRecord(line: string): ParsedRecord | undefined {
           cachedInputTokens: asNumber(total.cached_input_tokens),
           lastTotalTokens: asNumber(last.total_tokens),
           lastCachedInputTokens: asNumber(last.cached_input_tokens),
+          primaryUsedPercent: asNumber(primary.used_percent),
+          primaryWindowMinutes: asNumber(primary.window_minutes),
+          primaryResetsAt: asNumber(primary.resets_at),
+          secondaryUsedPercent: asNumber(secondary.used_percent),
+          secondaryWindowMinutes: asNumber(secondary.window_minutes),
+          secondaryResetsAt: asNumber(secondary.resets_at),
         },
       };
     }
