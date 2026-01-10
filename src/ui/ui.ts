@@ -1,5 +1,6 @@
 import blessed from "blessed";
 import type { SessionState, ToolRun } from "../state/store.js";
+import type { Theme } from "./theme.js";
 
 export type UiLayout = {
   screen: blessed.Widgets.Screen;
@@ -22,7 +23,7 @@ export type UiLayout = {
 };
 
 export const renderStateToUi = {
-  createLayout(screen: blessed.Widgets.Screen): UiLayout {
+  createLayout(screen: blessed.Widgets.Screen, theme: Theme): UiLayout {
     // fixed, screenshot-like vertical stack for ~32 rows
     const header = blessed.box({
       parent: screen,
@@ -31,7 +32,7 @@ export const renderStateToUi = {
       width: "100%",
       height: 1,
       tags: true,
-      style: { fg: "white" },
+      style: { fg: toStyleColor(theme.colors.text) },
       content: "",
     });
 
@@ -42,7 +43,7 @@ export const renderStateToUi = {
       width: "100%",
       height: 1,
       tags: true,
-      style: { fg: "white" },
+      style: { fg: toStyleColor(theme.colors.text) },
       content: "",
     });
 
@@ -53,7 +54,7 @@ export const renderStateToUi = {
       width: "100%",
       height: 1,
       tags: true,
-      style: { fg: "gray" },
+      style: { fg: toStyleColor(theme.colors.muted) },
       content: "",
     });
 
@@ -65,7 +66,7 @@ export const renderStateToUi = {
       width: "100%",
       height: 1,
       tags: true,
-      style: { fg: "white" },
+      style: { fg: toStyleColor(theme.colors.text) },
       content: "",
     });
 
@@ -77,7 +78,7 @@ export const renderStateToUi = {
       width: "100%",
       height: 1,
       tags: true,
-      style: { fg: "gray" },
+      style: { fg: toStyleColor(theme.colors.muted) },
       content: "",
     });
 
@@ -88,7 +89,7 @@ export const renderStateToUi = {
       width: "100%",
       height: 1,
       tags: true,
-      style: { fg: "white" },
+      style: { fg: toStyleColor(theme.colors.text) },
       content: "{bold}Context{/bold}",
     });
 
@@ -99,7 +100,7 @@ export const renderStateToUi = {
       width: "70%",
       height: 1,
       tags: true,
-      style: { fg: "white" },
+      style: { fg: toStyleColor(theme.colors.text) },
       content: "",
     });
 
@@ -110,7 +111,7 @@ export const renderStateToUi = {
       width: "30%",
       height: 1,
       tags: true,
-      style: { fg: "white" },
+      style: { fg: toStyleColor(theme.colors.text) },
       content: "",
     });
 
@@ -121,7 +122,7 @@ export const renderStateToUi = {
       width: "100%",
       height: 1,
       tags: true,
-      style: { fg: "white" },
+      style: { fg: toStyleColor(theme.colors.text) },
       content: "",
     });
 
@@ -133,7 +134,7 @@ export const renderStateToUi = {
       width: "100%",
       height: 1,
       tags: true,
-      style: { fg: "white" },
+      style: { fg: toStyleColor(theme.colors.text) },
       content: "",
     });
 
@@ -145,7 +146,10 @@ export const renderStateToUi = {
       height: 10,
       tags: true,
       // Keep selection background the same as terminal default (avoid bright green highlight)
-      style: { fg: "white", selected: { bg: "default", fg: "white" } },
+      style: {
+        fg: toStyleColor(theme.colors.text),
+        selected: { bg: "default", fg: toStyleColor(theme.colors.text) },
+      },
       keys: true,
       mouse: true,
       items: [],
@@ -158,7 +162,7 @@ export const renderStateToUi = {
       width: "100%",
       height: 1,
       tags: true,
-      style: { fg: "white" },
+      style: { fg: toStyleColor(theme.colors.text) },
       content: "",
     });
 
@@ -169,7 +173,7 @@ export const renderStateToUi = {
       width: "100%",
       height: 4,
       tags: true,
-      style: { fg: "white" },
+      style: { fg: toStyleColor(theme.colors.text) },
       content: "",
     });
 
@@ -180,7 +184,7 @@ export const renderStateToUi = {
       width: "100%",
       height: 1,
       tags: true,
-      style: { fg: "white" },
+      style: { fg: toStyleColor(theme.colors.text) },
       content: "{bold}Changes{/bold}",
     });
 
@@ -191,7 +195,7 @@ export const renderStateToUi = {
       width: "100%",
       height: "100%-31",
       tags: true,
-      style: { fg: "white" },
+      style: { fg: toStyleColor(theme.colors.text) },
       content: "",
     });
 
@@ -202,7 +206,7 @@ export const renderStateToUi = {
       width: "100%",
       height: 1,
       tags: true,
-      style: { fg: "gray" },
+      style: { fg: toStyleColor(theme.colors.muted) },
       content: "q:quit  r:reset transient",
     });
 
@@ -230,17 +234,28 @@ export const renderStateToUi = {
   update(
     ui: UiLayout,
     state: SessionState,
-    opts: { redact: boolean; title: string; modelLabel?: string; mcpCount?: number }
+    opts: { redact: boolean; title: string; modelLabel?: string; mcpCount?: number },
+    theme: Theme
   ) {
     const uptimeSec = Math.floor((Date.now() - state.hudStartedAt) / 1000);
-    ui.header.setContent(`{cyan-fg}${escapeTags(opts.title)}{/cyan-fg} (${uptimeSec}s) {green-fg}●{/green-fg}`);
+    ui.header.setContent(
+      `${wrapColor(escapeTags(opts.title), theme.colors.title)} (${uptimeSec}s) ${wrapColor(
+        theme.symbols.running,
+        theme.colors.success
+      )}`
+    );
 
     const model = opts.modelLabel ?? state.turnContext?.model ?? "codex";
     const mcp = Number.isFinite(opts.mcpCount) ? opts.mcpCount : 0;
-    ui.metaLine.setContent(`{magenta-fg}${escapeTags(model)}{/magenta-fg}  {yellow-fg}⚡{/yellow-fg}  MCP:${mcp}`);
+    ui.metaLine.setContent(
+      `${wrapColor(escapeTags(model), theme.colors.meta)}  ${wrapColor(
+        theme.symbols.bolt,
+        theme.colors.accent
+      )}  MCP:${mcp}`
+    );
 
     const cwd = state.sessionMeta?.cwd ?? state.turnContext?.cwd ?? "(cwd unknown)";
-    ui.cwdLine.setContent(`📁 ${escapeTags(cwd)}`);
+    ui.cwdLine.setContent(`${theme.symbols.folder} ${escapeTags(cwd)}`);
 
     const approval = state.turnContext?.approval_policy ?? "unknown";
     const sandbox = state.turnContext?.sandboxType ?? "unknown";
@@ -254,8 +269,8 @@ export const renderStateToUi = {
     const left = modelWindow > 0 ? Math.max(0, modelWindow - used) : 0;
     const pct = modelWindow > 0 ? Math.min(1, Math.max(0, used / modelWindow)) : 0;
 
-    ui.contextBar.setContent(progressBarGreen(pct, ui.contextBar.width as number));
-    ui.contextPercent.setContent(`{green-fg}${Math.round(pct * 100)}%{/green-fg} usage`);
+    ui.contextBar.setContent(progressBar(pct, ui.contextBar.width as number, theme));
+    ui.contextPercent.setContent(`${wrapColor(`${Math.round(pct * 100)}%`, theme.colors.success)} usage`);
     const cached = tokens?.lastCachedInputTokens;
     const fresh = cached != null ? Math.max(0, used - cached) : undefined;
     ui.contextNumbers.setContent(
@@ -267,15 +282,15 @@ export const renderStateToUi = {
         .join("  ")
     );
 
-    ui.rateLine.setContent(formatRateLimits(tokens));
+    ui.rateLine.setContent(formatRateLimits(tokens, theme));
 
     const activeTools = Array.from(state.toolsById.values()).sort((a, b) => a.startTs - b.startTs);
     const recentTools = state.recentTools.slice(0, 18);
     ui.toolsLabel.setContent(`{bold}Tools (${activeTools.length + recentTools.length}){/bold}`);
 
     const toolLines: string[] = [];
-    for (const t of recentTools) toolLines.push(renderToolLine(t, false));
-    for (const t of activeTools) toolLines.unshift(renderToolLine(t, true));
+    for (const t of recentTools) toolLines.push(renderToolLine(t, false, theme));
+    for (const t of activeTools) toolLines.unshift(renderToolLine(t, true, theme));
     // blessed.list does not clear leftover lines when item count shrinks, and short lines can leave tail garbage.
     // So we: (1) pad each line with spaces, (2) fill up to list height with empty padded lines.
     const hRaw = ui.toolsList.height as unknown;
@@ -285,29 +300,36 @@ export const renderStateToUi = {
     ui.toolsList.setItems(padded);
 
     const agentsActive = activeTools.length;
-    ui.agentsLabel.setContent(`{bold}Agents ({yellow-fg}${agentsActive} active{/yellow-fg}){/bold}`);
+    ui.agentsLabel.setContent(
+      `{bold}Agents (${wrapColor(`${agentsActive} active`, theme.colors.warning)}){/bold}`
+    );
     const agentLines: string[] = [];
     if (agentsActive > 0) {
       for (const t of activeTools.slice(0, 2)) {
-        agentLines.push(`{magenta-fg}${escapeTags(t.toolName)}{/magenta-fg} (${fmtMs(Date.now() - t.startTs)})`);
+        agentLines.push(
+          `${wrapColor(escapeTags(t.toolName), theme.colors.meta)} (${fmtMs(Date.now() - t.startTs)})`
+        );
       }
     } else {
-      agentLines.push("{gray-fg}(none){/gray-fg}");
+      agentLines.push(wrapColor("(none)", theme.colors.muted));
     }
     if (state.lastActivity) {
       agentLines.push(
-        `  {gray-fg}→ ${escapeTags(opts.redact ? redact(state.lastActivity) : state.lastActivity)}{/gray-fg}`
+        `  ${wrapColor(
+          `${theme.symbols.arrow} ${escapeTags(opts.redact ? redact(state.lastActivity) : state.lastActivity)}`,
+          theme.colors.muted
+        )}`
       );
     }
     ui.agentsBox.setContent(agentLines.join("\n"));
 
     const gitLines = state.gitStatusLines.slice(0, 12);
-    const pending = state.gitStatusPending ? "{gray-fg} (updating){/gray-fg}" : "";
+    const pending = state.gitStatusPending ? wrapColor(" (updating)", theme.colors.muted) : "";
     ui.changesLabel.setContent(`{bold}Git status${pending}{/bold}`);
     if (state.gitStatusError) {
-      ui.changesBox.setContent(`{gray-fg}${escapeTags(state.gitStatusError)}{/gray-fg}`);
+      ui.changesBox.setContent(wrapColor(escapeTags(state.gitStatusError), theme.colors.muted));
     } else if (gitLines.length === 0) {
-      ui.changesBox.setContent("{gray-fg}(clean){/gray-fg}");
+      ui.changesBox.setContent(wrapColor("(clean)", theme.colors.muted));
     } else {
       // Display `git status -s` lines as-is (already short), with minimal padding.
       ui.changesBox.setContent(gitLines.map((l) => escapeTags(l)).join("\n"));
@@ -320,33 +342,37 @@ function fmtMs(ms: number): string {
   return `${(ms / 1000).toFixed(1)}s`;
 }
 
-function renderToolLine(t: ToolRun, running: boolean): string {
+function renderToolLine(t: ToolRun, running: boolean, theme: Theme): string {
   const isMcp = t.toolKind === "mcp" || isMcpTool(t.toolName);
   const baseLabel = t.toolLabel || t.toolName;
-  const toolLabel = isMcp ? `🧰 ${baseLabel}` : baseLabel;
-  if (running) return `{yellow-fg}●{/yellow-fg} ${escapeTags(toolLabel)} (${fmtMs(Date.now() - t.startTs)})`;
+  const toolLabel = isMcp ? `${theme.symbols.mcp} ${baseLabel}` : baseLabel;
+  if (running) {
+    return `${wrapColor(theme.symbols.running, theme.colors.warning)} ${escapeTags(toolLabel)} (${fmtMs(
+      Date.now() - t.startTs
+    )})`;
+  }
   const dur = t.durationMs != null ? fmtMs(t.durationMs) : "?";
   // MCP tools often don't expose a clear success/fail marker in logs; display without ✓/✗/•, just 🧰.
   if (isMcp) return `${escapeTags(toolLabel)} (${dur})`;
   const mark =
     t.status === "success"
-      ? "{green-fg}✓{/green-fg}"
+      ? wrapColor(theme.symbols.success, theme.colors.success)
       : t.status === "fail"
-        ? "{red-fg}✗{/red-fg}"
-        : "{gray-fg}•{/gray-fg}";
+        ? wrapColor(theme.symbols.fail, theme.colors.error)
+        : wrapColor(theme.symbols.pending, theme.colors.muted);
   return `${mark} ${escapeTags(toolLabel)} (${dur})`;
 }
 
-function progressBarGreen(pct: number, width: number): string {
+function progressBar(pct: number, width: number, theme: Theme): string {
   const w = Math.max(10, Math.min(60, width || 30));
   const filled = Math.round(pct * w);
   return (
-    "{green-fg}" +
+    `{${theme.colors.barFilled}-fg}` +
     "█".repeat(filled) +
-    "{/green-fg}" +
-    "{gray-fg}" +
+    `{/${theme.colors.barFilled}-fg}` +
+    `{${theme.colors.barEmpty}-fg}` +
     "░".repeat(Math.max(0, w - filled)) +
-    "{/gray-fg}"
+    `{/${theme.colors.barEmpty}-fg}`
   );
 }
 
@@ -365,17 +391,25 @@ function escapeTags(s: string): string {
   return s.replaceAll("{", "\\{").replaceAll("}", "\\}");
 }
 
+function wrapColor(text: string, color: string | number): string {
+  return `{${String(color)}-fg}${text}{/${String(color)}-fg}`;
+}
+
+function toStyleColor(color: string | number): string {
+  return typeof color === "number" ? String(color) : color;
+}
+
 function isMcpTool(name: string): boolean {
   return name.startsWith("mcp_") || name.startsWith("mcp__");
 }
 
-function formatRateLimits(tokens: SessionState["tokens"]): string {
+function formatRateLimits(tokens: SessionState["tokens"], theme: Theme): string {
   if (!tokens) return "";
   const now = Date.now();
   const p = fmtRate(tokens.primaryUsedPercent, tokens.primaryWindowMinutes, tokens.primaryResetsAt, now);
   const s = fmtRate(tokens.secondaryUsedPercent, tokens.secondaryWindowMinutes, tokens.secondaryResetsAt, now);
   if (!p && !s) return "";
-  return `rate: ${p ?? "-"}  •  ${s ?? "-"}`;
+  return `rate: ${p ?? "-"}  ${theme.symbols.separator}  ${s ?? "-"}`;
 }
 
 function fmtRate(
@@ -406,4 +440,3 @@ function fmtDuration(ms: number): string {
   if (h > 0) return `${h}h${m}m`;
   return `${m}m`;
 }
-

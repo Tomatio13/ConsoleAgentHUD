@@ -20,6 +20,7 @@ program
   .option("--title <title>", "HUD title", "Codex HUD")
   .option("--model-label <label>", "override model label (e.g. opus)", undefined)
   .option("--mcp <n>", "override mcp count in header", undefined)
+  .option("--theme-file <path>", "theme JSON file", process.env.CODEX_HUD_THEME_FILE)
   .parse(process.argv);
 
 type Opts = {
@@ -34,6 +35,7 @@ type Opts = {
   title?: string;
   modelLabel?: string;
   mcp?: string;
+  themeFile?: string;
 };
 
 const opts = program.opts<Opts>();
@@ -78,5 +80,5 @@ runHud({
   title: opts.title ?? "Codex HUD",
   modelLabel: opts.modelLabel,
   mcpCount: opts.mcp != null ? Number(opts.mcp) : inferredMcpCount,
+  themeFile: opts.themeFile,
 });
-

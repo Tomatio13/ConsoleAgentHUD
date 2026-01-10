@@ -80,8 +80,34 @@ npm install
 ```env
 SESSIONS_DIR=$HOME/.codex/sessions
 MCP_CONFIG=$HOME/.codex/config.toml
+CODEX_HUD_THEME_FILE=/path/to/theme.json
 ```
 `.env` をリポジトリに含めないよう `.gitignore` へ追記してください。
+
+## 🎨 テーマ (JSON)
+JSON ファイルで色や記号を上書きできます。`assets/themes/default.json` をコピーして微調整してください。
+色は `gray` のような名前指定に加えて、HEX（`#RRGGBB` / `#RGB`）も指定できます。
+
+```bash
+npm run dev -- --today --follow-latest --theme-file ./assets/themes/default.json
+```
+
+指定していないキーは既定値で補完されます。
+
+色キーと指定例:
+
+| キー | 用途 | 名前例 | HEX例 |
+| --- | --- | --- | --- |
+| title | ヘッダーのタイトル | cyan | #00ffff |
+| meta | モデルラベル | magenta | #ff00ff |
+| accent | アクセント（⚡） | yellow | #ffff00 |
+| text | 基本文字色 | white | #ffffff |
+| muted | 補助テキスト | gray | #808080 |
+| success | 成功マーク / 稼働ドット | green | #00ff00 |
+| warning | 実行中マーク / アクティブ数 | yellow | #ffff00 |
+| error | 失敗マーク | red | #ff0000 |
+| barFilled | コンテキストバー（埋め） | green | #00ff00 |
+| barEmpty | コンテキストバー（空） | gray | #808080 |
 
 ## ⌨️ キーバインド
 - `q`: HUD を終了
