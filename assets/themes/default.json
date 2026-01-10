@@ -1,0 +1,25 @@
+{
+  "colors": {
+    "title": "cyan",
+    "meta": "magenta",
+    "accent": "yellow",
+    "text": "white",
+    "muted": "gray",
+    "success": "green",
+    "warning": "yellow",
+    "error": "red",
+    "barFilled": "green",
+    "barEmpty": "gray"
+  },
+  "symbols": {
+    "running": "●",
+    "success": "✓",
+    "fail": "✗",
+    "pending": "•",
+    "mcp": "🧰",
+    "bolt": "⚡",
+    "folder": "📁",
+    "arrow": "→",
+    "separator": "•"
+  }
+}

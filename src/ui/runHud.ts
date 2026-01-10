@@ -4,6 +4,8 @@ import { startFollowLatest } from "../watch/followLatest.js";
 import { startTailer } from "../tail/tailJsonl.js";
 import { parseRecord } from "../parse/events.js";
 import { renderStateToUi } from "./ui.js";
+import { defaultTheme, mergeTheme } from "./theme.js";
+import { loadThemeFile } from "./themeLoader.js";
 import { findGitRoot, gitStatusShort } from "../git/gitStatus.js";
 
 export type RunHudOptions = {
@@ -17,12 +19,25 @@ export type RunHudOptions = {
   title: string;
   modelLabel?: string;
   mcpCount?: number;
+  themeFile?: string;
 };
 
 export function runHud(opts: RunHudOptions): void {
   const store = createStore();
   let gitTimer: NodeJS.Timeout | undefined;
   let gitBusy = false;
+  let theme = defaultTheme;
+  if (opts.themeFile) {
+    try {
+      const override = loadThemeFile(opts.themeFile);
+      theme = mergeTheme(defaultTheme, override);
+      store.addActivity(`theme: ${opts.themeFile}`);
+    } catch (err) {
+      const msg =
+        err && typeof err === "object" && "message" in err ? String((err as any).message) : String(err);
+      store.addActivity(`theme error: ${msg}`);
+    }
+  }
 
   const screen = blessed.screen({
     smartCSR: true,
@@ -30,7 +45,7 @@ export function runHud(opts: RunHudOptions): void {
     fullUnicode: true,
   });
 
-  const ui = renderStateToUi.createLayout(screen);
+  const ui = renderStateToUi.createLayout(screen, theme);
 
   screen.key(["q", "C-c"], () => {
     cleanup();
@@ -104,12 +119,17 @@ export function runHud(opts: RunHudOptions): void {
   }
 
   const tick = () => {
-    renderStateToUi.update(ui, store.getState(), {
-      redact: opts.redact,
-      title: opts.title,
-      modelLabel: opts.modelLabel,
-      mcpCount: opts.mcpCount,
-    });
+    renderStateToUi.update(
+      ui,
+      store.getState(),
+      {
+        redact: opts.redact,
+        title: opts.title,
+        modelLabel: opts.modelLabel,
+        mcpCount: opts.mcpCount,
+      },
+      theme
+    );
     screen.render();
   };
 
@@ -170,4 +190,3 @@ export function runHud(opts: RunHudOptions): void {
     }
   }
 }
-

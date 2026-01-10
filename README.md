@@ -82,8 +82,34 @@ Place optional defaults in `.env` to skip repeating CLI flags:
 ```env
 SESSIONS_DIR=$HOME/.codex/sessions
 MCP_CONFIG=$HOME/.codex/config.toml
+CODEX_HUD_THEME_FILE=/path/to/theme.json
 ```
 Remember to ignore `.env` files via `.gitignore`.
+
+## 🎨 Theme (JSON)
+You can override colors/symbols via a JSON theme file. Start by copying `assets/themes/default.json` and tweak it.
+Color values accept named colors (e.g. `gray`, `cyan`) and HEX (`#RRGGBB` or `#RGB`).
+
+```bash
+npm run dev -- --today --follow-latest --theme-file ./assets/themes/default.json
+```
+
+Only the keys you provide are applied; missing keys fall back to defaults.
+
+Color keys and examples:
+
+| Key | Usage | Name example | HEX example |
+| --- | --- | --- | --- |
+| title | Header title | cyan | #00ffff |
+| meta | Model label | magenta | #ff00ff |
+| accent | Accent (bolt icon) | yellow | #ffff00 |
+| text | Base text | white | #ffffff |
+| muted | Muted text | gray | #808080 |
+| success | Success mark / uptime dot | green | #00ff00 |
+| warning | Running mark / active count | yellow | #ffff00 |
+| error | Failure mark | red | #ff0000 |
+| barFilled | Context bar (filled) | green | #00ff00 |
+| barEmpty | Context bar (empty) | gray | #808080 |
 
 ## ⌨️ Key Bindings
 - `q`: quit the HUD
@@ -96,4 +122,3 @@ Remember to ignore `.env` files via `.gitignore`.
 
 ## Japanese Summary <a id="日本語"></a>
 See [`README_JP.md`](README_JP.md) for the Japanese version.
-
