@@ -237,9 +237,8 @@ export const renderStateToUi = {
     opts: { redact: boolean; title: string; modelLabel?: string; mcpCount?: number },
     theme: Theme
   ) {
-    const uptimeSec = Math.floor((Date.now() - state.hudStartedAt) / 1000);
     ui.header.setContent(
-      `${wrapColor(escapeTags(opts.title), theme.colors.title)} (${uptimeSec}s) ${wrapColor(
+      `${wrapColor(escapeTags(opts.title), theme.colors.title)} (${formatTime(new Date())}) ${wrapColor(
         theme.symbols.running,
         theme.colors.success
       )}`
@@ -340,6 +339,16 @@ export const renderStateToUi = {
 function fmtMs(ms: number): string {
   if (ms < 1000) return `${ms}ms`;
   return `${(ms / 1000).toFixed(1)}s`;
+}
+
+function formatTime(now: Date): string {
+  const yyyy = String(now.getFullYear()).padStart(4, "0");
+  const mo = String(now.getMonth() + 1).padStart(2, "0");
+  const dd = String(now.getDate()).padStart(2, "0");
+  const hh = String(now.getHours()).padStart(2, "0");
+  const mm = String(now.getMinutes()).padStart(2, "0");
+  const ss = String(now.getSeconds()).padStart(2, "0");
+  return `${yyyy}-${mo}-${dd} ${hh}:${mm}:${ss}`;
 }
 
 function renderToolLine(t: ToolRun, running: boolean, theme: Theme): string {
