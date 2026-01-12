@@ -9,7 +9,13 @@
     "warning": "yellow",
     "error": "red",
     "barFilled": "green",
-    "barEmpty": "gray"
+    "barEmpty": "gray",
+    "heatmapEmpty": "default",
+    "heatmap1": "#103b2a",
+    "heatmap2": "#1f6f4a",
+    "heatmap3": "#2ea66b",
+    "heatmap4": "#47d18b",
+    "heatmap5": "#7fffc4"
   },
   "symbols": {
     "running": "●",

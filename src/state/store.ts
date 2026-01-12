@@ -12,11 +12,17 @@ export type ToolRun = {
   status: "running" | "success" | "fail" | "unknown";
 };
 
+export type UsageSample = {
+  ts: number;
+  totalTokens: number;
+};
+
 export type SessionState = {
   activeFile?: string;
   sessionMeta?: SessionMeta;
   turnContext?: TurnContext;
   tokens?: TokenCount;
+  usageSamples: UsageSample[];
   toolsById: Map<string, ToolRun>;
   recentTools: ToolRun[];
   activity: string[];
@@ -35,6 +41,8 @@ export type SessionState = {
 
 const RECENT_TOOLS_MAX = 30;
 const ACTIVITY_MAX = 80;
+const USAGE_WINDOW_MINUTES = 60 * 24;
+const USAGE_SAMPLES_MAX = 2000;
 
 export function createStore() {
   const state: SessionState = {
@@ -44,6 +52,7 @@ export function createStore() {
     hudStartedAt: Date.now(),
     todos: [],
     gitStatusLines: [],
+    usageSamples: [],
   };
 
   function setActiveFile(file: string) {
@@ -89,6 +98,7 @@ export function createStore() {
         break;
       case "token_count":
         state.tokens = rec.tokens;
+        updateUsageSamples(rec.ts, rec.tokens);
         break;
       case "activity":
         addActivity(rec.activity.text);
@@ -137,6 +147,28 @@ export function createStore() {
     }
   }
 
+  function pushUsageSample(ts: number, totalTokens: number): boolean {
+    if (!Number.isFinite(totalTokens)) return false;
+    const last = state.usageSamples[state.usageSamples.length - 1];
+    if (last && last.totalTokens === totalTokens && ts - last.ts < 5000) return false;
+    state.usageSamples.push({ ts, totalTokens });
+
+    const cutoff = ts - USAGE_WINDOW_MINUTES * 60 * 1000;
+    while (state.usageSamples.length && state.usageSamples[0].ts < cutoff) {
+      state.usageSamples.shift();
+    }
+    if (state.usageSamples.length > USAGE_SAMPLES_MAX) {
+      state.usageSamples.splice(0, state.usageSamples.length - USAGE_SAMPLES_MAX);
+    }
+    return true;
+  }
+
+  function updateUsageSamples(ts: number, tokens?: TokenCount) {
+    const total = tokens?.lastTotalTokens ?? tokens?.totalTokens;
+    if (total == null) return;
+    pushUsageSample(ts, total);
+  }
+
   function getState(): SessionState {
     return state;
   }
@@ -162,6 +194,7 @@ export function createStore() {
 
   return {
     ingest,
+    pushUsageSample,
     getState,
     setActiveFile,
     addActivity,
@@ -181,4 +214,3 @@ function inferStatus(output?: string): "success" | "fail" | "unknown" {
   if (m2) return m2[1] === "0" ? "success" : "fail";
   return "unknown";
 }
-
