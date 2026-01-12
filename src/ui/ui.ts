@@ -9,6 +9,8 @@ export type UiLayout = {
   policyLine: blessed.Widgets.BoxElement;
   cwdLine: blessed.Widgets.BoxElement;
   rateLine: blessed.Widgets.BoxElement;
+  usageHeatmapLabel: blessed.Widgets.BoxElement;
+  usageHeatmap: blessed.Widgets.BoxElement;
   contextLabel: blessed.Widgets.BoxElement;
   contextBar: blessed.Widgets.BoxElement;
   contextPercent: blessed.Widgets.BoxElement;
@@ -82,6 +84,29 @@ export const renderStateToUi = {
       content: "",
     });
 
+    const usageHeatmapLabel = blessed.box({
+      parent: screen,
+      top: 11,
+      left: 0,
+      width: "100%",
+      height: 1,
+      tags: true,
+      style: { fg: toStyleColor(theme.colors.muted) },
+      content: "",
+    });
+
+    const usageHeatmap = blessed.box({
+      parent: screen,
+      // 1-day usage heatmap (3h blocks)
+      top: 12,
+      left: 0,
+      width: "100%",
+      height: 1,
+      tags: true,
+      style: { fg: toStyleColor(theme.colors.muted) },
+      content: "",
+    });
+
     const contextLabel = blessed.box({
       parent: screen,
       top: 7,
@@ -97,7 +122,7 @@ export const renderStateToUi = {
       parent: screen,
       top: 8,
       left: 0,
-      width: "70%",
+      width: "60%",
       height: 1,
       tags: true,
       style: { fg: toStyleColor(theme.colors.text) },
@@ -107,8 +132,8 @@ export const renderStateToUi = {
     const contextPercent = blessed.box({
       parent: screen,
       top: 8,
-      left: "70%",
-      width: "30%",
+      left: "62%",
+      width: 12,
       height: 1,
       tags: true,
       style: { fg: toStyleColor(theme.colors.text) },
@@ -128,8 +153,8 @@ export const renderStateToUi = {
 
     const toolsLabel = blessed.box({
       parent: screen,
-      // Leave one blank line under rate limits
-      top: 12,
+      // Tools list starts under the heatmap
+      top: 13,
       left: 0,
       width: "100%",
       height: 1,
@@ -140,7 +165,7 @@ export const renderStateToUi = {
 
     const toolsList = blessed.list({
       parent: screen,
-      top: 13,
+      top: 14,
       left: 0,
       width: "100%",
       height: 10,
@@ -157,7 +182,7 @@ export const renderStateToUi = {
 
     const agentsLabel = blessed.box({
       parent: screen,
-      top: 24,
+      top: 25,
       left: 0,
       width: "100%",
       height: 1,
@@ -168,7 +193,7 @@ export const renderStateToUi = {
 
     const agentsBox = blessed.box({
       parent: screen,
-      top: 25,
+      top: 26,
       left: 0,
       width: "100%",
       height: 4,
@@ -179,7 +204,7 @@ export const renderStateToUi = {
 
     const changesLabel = blessed.box({
       parent: screen,
-      top: 30,
+      top: 31,
       left: 0,
       width: "100%",
       height: 1,
@@ -190,10 +215,10 @@ export const renderStateToUi = {
 
     const changesBox = blessed.box({
       parent: screen,
-      top: 31,
+      top: 32,
       left: 0,
       width: "100%",
-      height: "100%-31",
+      height: "100%-32",
       tags: true,
       style: { fg: toStyleColor(theme.colors.text) },
       content: "",
@@ -217,6 +242,8 @@ export const renderStateToUi = {
       policyLine,
       cwdLine,
       rateLine,
+      usageHeatmapLabel,
+      usageHeatmap,
       contextLabel,
       contextBar,
       contextPercent,
@@ -237,6 +264,15 @@ export const renderStateToUi = {
     opts: { redact: boolean; title: string; modelLabel?: string; mcpCount?: number },
     theme: Theme
   ) {
+    const screenWidthRaw = ui.screen.width as unknown;
+    if (typeof screenWidthRaw === "number" && Number.isFinite(screenWidthRaw)) {
+      const screenWidth = Math.max(40, Math.floor(screenWidthRaw));
+      const barWidth = Math.max(24, Math.min(60, screenWidth - 18));
+      ui.contextBar.width = barWidth;
+      ui.contextPercent.left = barWidth + 1;
+      ui.contextPercent.width = 12;
+    }
+
     ui.header.setContent(
       `${wrapColor(escapeTags(opts.title), theme.colors.title)} (${formatTime(new Date())}) ${wrapColor(
         theme.symbols.running,
@@ -282,6 +318,12 @@ export const renderStateToUi = {
     );
 
     ui.rateLine.setContent(formatRateLimits(tokens, theme));
+    ui.usageHeatmapLabel.setContent(
+      formatUsageHeatmapLabel(state.usageSamples, ui.usageHeatmapLabel.width as number, Date.now())
+    );
+    ui.usageHeatmap.setContent(
+      formatUsageHeatmap(state.usageSamples, ui.usageHeatmap.width as number, Date.now(), theme)
+    );
 
     const activeTools = Array.from(state.toolsById.values()).sort((a, b) => a.startTs - b.startTs);
     const recentTools = state.recentTools.slice(0, 18);
@@ -421,6 +463,53 @@ function formatRateLimits(tokens: SessionState["tokens"], theme: Theme): string 
   return `rate: ${p ?? "-"}  ${theme.symbols.separator}  ${s ?? "-"}`;
 }
 
+function formatUsageHeatmap(
+  samples: SessionState["usageSamples"],
+  width: number,
+  nowMs: number,
+  theme: Theme
+): string {
+  if (!samples || samples.length < 2) return "";
+  const w = Number.isFinite(width) ? Math.max(0, Math.floor(width)) : 0;
+  if (w <= 0) return "";
+  const prefix = "ctx mem(1d/3h): ";
+  const cols = 8;
+  const available = w - prefix.length;
+  const blockWidth = 2;
+  const needed = cols * blockWidth + (cols - 1);
+  if (available < needed) return "";
+  const startMs = startOfLocalDay(nowMs);
+  const buckets = buildUsageBuckets(samples, cols, startMs, 24 * 60 * 60 * 1000, theme);
+  return `${prefix}${buckets.join(" ")}`;
+}
+
+function formatUsageHeatmapLabel(
+  samples: SessionState["usageSamples"],
+  width: number,
+  nowMs: number
+): string {
+  const w = Number.isFinite(width) ? Math.max(0, Math.floor(width)) : 0;
+  if (w <= 0) return "";
+  const heatPrefix = "ctx mem(1d/3h): ";
+  const prefix = "time (3h):".padEnd(heatPrefix.length, " ");
+  const cols = 8;
+  const available = w - prefix.length;
+  const blockWidth = 2;
+  const sep = "|";
+  const needed = cols * blockWidth + (cols - 1);
+  if (available < needed) return "";
+  const windowMs = 24 * 60 * 60 * 1000;
+  const bucketMs = windowMs / cols;
+  const start = startOfLocalDay(nowMs);
+  const labels: string[] = [];
+  for (let i = 0; i < cols; i += 1) {
+    const d = new Date(start + i * bucketMs);
+    labels.push(String(d.getHours()).padStart(2, "0"));
+  }
+  const suffix = samples && samples.length >= 2 ? "" : " (no history)";
+  return `${prefix}${labels.join(sep)}${suffix}`;
+}
+
 function fmtRate(
   usedPercent?: number,
   windowMinutes?: number,
@@ -436,6 +525,53 @@ function fmtRate(
     until = ` in ${fmtDuration(deltaMs)}`;
   }
   return `${pct}/${win}${until}`;
+}
+
+function buildUsageBuckets(
+  samples: SessionState["usageSamples"],
+  bucketCount: number,
+  startMs: number,
+  windowMs: number,
+  theme: Theme
+): string[] {
+  const totals = new Array<number>(bucketCount).fill(0);
+  const hits = new Array<number>(bucketCount).fill(0);
+  const bucketMs = windowMs / bucketCount;
+  for (let i = 1; i < samples.length; i += 1) {
+    const prev = samples[i - 1];
+    const cur = samples[i];
+    const delta = cur.totalTokens - prev.totalTokens;
+    if (!Number.isFinite(delta) || delta <= 0) continue;
+    const idx = Math.floor((cur.ts - startMs) / bucketMs);
+    if (idx < 0 || idx >= bucketCount) continue;
+    totals[idx] += delta;
+    hits[idx] += 1;
+  }
+  const max = totals.reduce((m, v) => (v > m ? v : m), 0);
+  const palette = [
+    theme.colors.heatmapEmpty,
+    theme.colors.heatmap1,
+    theme.colors.heatmap2,
+    theme.colors.heatmap3,
+    theme.colors.heatmap4,
+    theme.colors.heatmap5,
+  ];
+  return totals.map((v, i) => {
+    if (hits[i] === 0 || max <= 0) return wrapBg(palette[0], "  ");
+    const ratio = v / max;
+    const levelIndex = Math.max(1, Math.min(palette.length - 1, Math.round(ratio * (palette.length - 1))));
+    return wrapBg(palette[levelIndex], "  ");
+  });
+}
+
+function wrapBg(color: string | number, text: string): string {
+  return `{${String(color)}-bg}${text}{/${String(color)}-bg}`;
+}
+
+function startOfLocalDay(nowMs: number): number {
+  const d = new Date(nowMs);
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
 }
 
 function fmtDuration(ms: number): string {

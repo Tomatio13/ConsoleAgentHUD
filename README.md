@@ -30,11 +30,20 @@ Codex HUD tails Codex CLI rollout logs (`~/.codex/sessions/YYYY/MM/DD/rollout-*.
 ## 🖥️ What the HUD Shows
 - **Header**: HUD title, uptime seconds, optional model label, inferred MCP server count.
 - **Context usage**: Live progress bar, remaining tokens, cached vs. fresh tokens, primary/secondary rate-limit indicators.
+- **Context memory heatmap**: 1-day usage difference shown in 3-hour blocks (background colors are themeable).
 - **Session info**: Working directory (cwd), approval policy, sandbox type, network access flag.
 - **Tool list**: Active tool invocations with elapsed time plus the latest completed tools with ✓/✗ markers (🧰 for MCP tools).
 - **Agent status**: Number of concurrent tools and the latest activity line (redacted when requested).
 - **Git changes**: `git status -s` output for the inferred repository, pending indicator, and error reporting.
 - **Footer shortcuts**: Persistent `q:quit  r:reset transient` reminder.
+
+## 🧾 Usage Log (Context Memory)
+Codex HUD keeps a lightweight usage log to persist context memory deltas for the heatmap:
+
+- **Path**: `~/.codex/usage/YYYY/MM/DD/usage-YYYY-MM-DD.jsonl`
+- **Format**: JSONL (`timestamp`, `total_tokens`)
+- **Write timing**: once per hour (at HH:00, local time)
+- **Behavior**: if the HUD isn't running, that hour is missing; the heatmap will show gaps
 
 ## 🛠️ Setup
 ```bash
@@ -110,6 +119,12 @@ Color keys and examples:
 | error | Failure mark | red | #ff0000 |
 | barFilled | Context bar (filled) | green | #00ff00 |
 | barEmpty | Context bar (empty) | gray | #808080 |
+| heatmapEmpty | 1-day usage heatmap (empty) | default | n/a |
+| heatmap1 | 1-day usage heatmap (low) | blue | #0000ff |
+| heatmap2 | 1-day usage heatmap (mid-low) | cyan | #00ffff |
+| heatmap3 | 1-day usage heatmap (mid) | green | #00ff00 |
+| heatmap4 | 1-day usage heatmap (mid-high) | yellow | #ffff00 |
+| heatmap5 | 1-day usage heatmap (high) | red | #ff0000 |
 
 ## ⌨️ Key Bindings
 - `q`: quit the HUD

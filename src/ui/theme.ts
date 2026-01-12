@@ -11,6 +11,12 @@ export type ThemeColors = {
   error: ThemeColor;
   barFilled: ThemeColor;
   barEmpty: ThemeColor;
+  heatmapEmpty: ThemeColor;
+  heatmap1: ThemeColor;
+  heatmap2: ThemeColor;
+  heatmap3: ThemeColor;
+  heatmap4: ThemeColor;
+  heatmap5: ThemeColor;
 };
 
 export type ThemeSymbols = {
@@ -47,6 +53,12 @@ export const defaultTheme: Theme = {
     error: "red",
     barFilled: "green",
     barEmpty: "gray",
+    heatmapEmpty: "default",
+    heatmap1: "#103b2a",
+    heatmap2: "#1f6f4a",
+    heatmap3: "#2ea66b",
+    heatmap4: "#47d18b",
+    heatmap5: "#7fffc4",
   },
   symbols: {
     running: "●",
