@@ -1,7 +1,7 @@
-<h1 align="center">Codex HUD</h1>
+<h1 align="center">ConsoleAgent HUD</h1>
 
 <p align="center">
-  Codex HUD tails Codex CLI rollout JSONL files and renders a live terminal dashboard.
+  A dual-mode HUD that tails Claude Code and Codex CLI JSONL logs and renders a live terminal dashboard.
 </p>
 
 
@@ -22,10 +22,14 @@
 ## 🧭 Overview <a id="english"></a>
 
 <p align="center">
-  <img src="assets/screen.png" alt="Codex HUD screenshot" width="720">
+  <img src="assets/screen.png" alt="ConsoleAgent HUD screenshot" width="720">
 </p>
 
-Codex HUD tails Codex CLI rollout logs (`~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl`) and renders a single-pane dashboard optimized for tmux panes or always-on terminals.
+This HUD supports both Claude Code and Codex CLI logs:
+- **Claude Code (default)**: `~/.claude/projects/<project>/*.jsonl`
+- **Codex CLI**: `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl`
+
+It renders a single-pane dashboard optimized for tmux panes or always-on terminals.
 
 ## 🖥️ What the HUD Shows
 - **Header**: HUD title, uptime seconds, optional model label, inferred MCP server count.
@@ -38,60 +42,79 @@ Codex HUD tails Codex CLI rollout logs (`~/.codex/sessions/YYYY/MM/DD/rollout-*.
 - **Footer shortcuts**: Persistent `q:quit  r:reset transient` reminder.
 
 ## 🧾 Usage Log (Context Memory)
-Codex HUD keeps a lightweight usage log to persist context memory deltas for the heatmap:
+The HUD keeps a lightweight usage log to persist context memory deltas for the heatmap:
 
-- **Path**: `~/.codex/usage/YYYY/MM/DD/usage-YYYY-MM-DD.jsonl`
+- **Path**: `~/.claude/usage/YYYY/MM/DD/usage-YYYY-MM-DD.jsonl`
 - **Format**: JSONL (`timestamp`, `total_tokens`)
 - **Write timing**: once per hour (at HH:00, local time)
 - **Behavior**: if the HUD isn't running, that hour is missing; the heatmap will show gaps
 
 ## 🛠️ Setup
 ```bash
-git clone https://github.com/Tomatio13/CodexHud.git
-cd CodexHud
+git clone https://github.com/Tomatio13/ConsoleAgentHUD.git
+cd ConsoleAgentHUD
 npm install
 ```
 
 ## 🌐 Run from any directory
-During development we typically run `npm run dev` inside `CodexHud`, but you can globally link the built CLI once and invoke it from any directory.
+During development we typically run `npm run dev` inside the repo, but you can globally link the built CLI once and invoke it from any directory.
 
 1. Build the project so `dist/index.js` exists  
    ```bash
    npm run build
    ```
-2. Link the CLI globally (registers the `codex-hud` command)  
+2. Link the CLI globally (registers the `consoleagent-hud` command)  
    ```bash
    npm link
    ```
 3. Run it wherever you like  
    ```bash
-   codex-hud --sessions-dir "$HOME/.codex/sessions" --today --follow-latest
+   consoleagent-hud --follow-latest
+   ```
+4. Verify the command  
+   ```bash
+   consoleagent-hud --help
    ```
 
-- Unlink with `npm unlink -g codex-hud` when you no longer need the global command.  
+- Unlink with `npm unlink -g consoleagent-hud` when you no longer need the global command.  
 - After modifying source code, re-run `npm run build` so the linked binary stays in sync.  
-- If you prefer a custom command name, run `npm link --no-bin-links` and add an alias such as `alias hud-dev='node /path/to/CodexHud/dist/index.js'` to your shell config.
+- If you prefer a custom command name, run `npm link --no-bin-links` and add an alias such as `alias hud-dev='node /path/to/ConsoleAgentHUD/dist/index.js'` to your shell config.
 
 ## 🚀 Usage
-- Follow the latest rollout of today (recommended):
+### Claude Code (default)
+- Follow the latest log for the current project (recommended):
   ```bash
-  npm run dev -- --sessions-dir "$HOME/.codex/sessions" --today --follow-latest
+  npm run dev -- --follow-latest
   ```
+- MCP count (Claude mode) is inferred from `~/.claude.json` using the current project path.
+  If you pass `--project-dir` only, also pass `--project` to let it resolve the correct key.
+- Context usage % uses Claude Code's `context_window` when available. If missing, HUD shows `n/a`.
 - Screenshot-friendly title/model overrides:
   ```bash
-  npm run dev -- --today --follow-latest --title "Codex HUD" --model-label "gpt-5.2-codex"
+  npm run dev -- --follow-latest --title "ConsoleAgent HUD" --model-label "claude-3-5-sonnet"
   ```
-- Attach to a specific rollout file:
+- Attach to a specific JSONL file:
   ```bash
-  npm run dev -- --file "$HOME/.codex/sessions/2026/01/03/rollout-2026-01-03T06-34-19-019b80a2-00cf-77d2-8fd7-ad3dbf7b9d02.jsonl"
+  npm run dev -- --file "$HOME/.claude/projects/-home-user/xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx.jsonl"
+  ```
+- Follow a different Claude project:
+  ```bash
+  npm run dev -- --follow-latest --project "/path/to/project"
+  ```
+
+### Codex CLI
+- Follow today's rollout logs (old Codex format):
+  ```bash
+  npm run dev -- --mode codex --sessions-dir "$HOME/.codex/sessions" --today --follow-latest
   ```
 
 ## 🔧 Environment Variables
 Place optional defaults in `.env` to skip repeating CLI flags:
 ```env
+CLAUDE_PROJECTS_DIR=$HOME/.claude/projects
 SESSIONS_DIR=$HOME/.codex/sessions
 MCP_CONFIG=$HOME/.codex/config.toml
-CODEX_HUD_THEME_FILE=/path/to/theme.json
+CLAUDE_HUD_THEME_FILE=/path/to/theme.json
 ```
 Remember to ignore `.env` files via `.gitignore`.
 

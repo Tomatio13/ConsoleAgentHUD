@@ -1,9 +1,12 @@
 import chokidar from "chokidar";
 import path from "node:path";
-import { selectLatestRollout } from "./selectLatest.js";
+import { selectLatestJsonl } from "./selectLatest.js";
 
 export type FollowLatestOptions = {
-  dayDir: string;
+  dir: string;
+  glob?: string;
+  recursive?: boolean;
+  ignoreSubagents?: boolean;
   onActiveFile: (filePath: string) => void;
   onInfo?: (msg: string) => void;
   onError?: (err: unknown) => void;
@@ -13,7 +16,7 @@ export function startFollowLatest(opts: FollowLatestOptions): () => void {
   let active: string | undefined;
   let closed = false;
 
-  const pattern = path.join(opts.dayDir, "rollout-*.jsonl");
+  const pattern = path.join(opts.dir, opts.glob ?? "*.jsonl");
   const watcher = chokidar.watch(pattern, {
     ignoreInitial: false,
     awaitWriteFinish: { stabilityThreshold: 200, pollInterval: 50 },
@@ -21,10 +24,13 @@ export function startFollowLatest(opts: FollowLatestOptions): () => void {
 
   const update = async (reason: string) => {
     try {
-      const latest = await selectLatestRollout(opts.dayDir);
+      const latest = await selectLatestJsonl(opts.dir, {
+        recursive: opts.recursive,
+        ignoreSubagents: opts.ignoreSubagents,
+      });
       if (closed) return;
       if (!latest) {
-        opts.onInfo?.(`no rollout files yet (${reason})`);
+        opts.onInfo?.(`no jsonl files yet (${reason})`);
         return;
       }
       if (latest !== active) {
@@ -49,4 +55,3 @@ export function startFollowLatest(opts: FollowLatestOptions): () => void {
     void watcher.close();
   };
 }
-

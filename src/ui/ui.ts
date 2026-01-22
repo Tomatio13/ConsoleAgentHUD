@@ -280,7 +280,7 @@ export const renderStateToUi = {
       )}`
     );
 
-    const model = opts.modelLabel ?? state.turnContext?.model ?? "codex";
+    const model = opts.modelLabel ?? state.turnContext?.model ?? "claude";
     const mcp = Number.isFinite(opts.mcpCount) ? opts.mcpCount : 0;
     ui.metaLine.setContent(
       `${wrapColor(escapeTags(model), theme.colors.meta)}  ${wrapColor(
@@ -299,20 +299,23 @@ export const renderStateToUi = {
 
     const tokens = state.tokens;
     const modelWindow = tokens?.modelContextWindow ?? 0;
+    const hasWindow = modelWindow > 0;
     const used =
-      (modelWindow > 0 && tokens?.lastTotalTokens != null ? tokens.lastTotalTokens : tokens?.totalTokens) ?? 0;
-    const left = modelWindow > 0 ? Math.max(0, modelWindow - used) : 0;
-    const pct = modelWindow > 0 ? Math.min(1, Math.max(0, used / modelWindow)) : 0;
+      (hasWindow && tokens?.lastTotalTokens != null ? tokens.lastTotalTokens : tokens?.totalTokens) ?? 0;
+    const left = hasWindow ? Math.max(0, modelWindow - used) : 0;
+    const pct = hasWindow ? Math.min(1, Math.max(0, used / modelWindow)) : 0;
 
     ui.contextBar.setContent(progressBar(pct, ui.contextBar.width as number, theme));
-    ui.contextPercent.setContent(`${wrapColor(`${Math.round(pct * 100)}%`, theme.colors.success)} usage`);
+    ui.contextPercent.setContent(
+      hasWindow
+        ? `${wrapColor(`${Math.round(pct * 100)}%`, theme.colors.success)} usage`
+        : `${wrapColor("n/a", theme.colors.muted)} usage`
+    );
     const cached = tokens?.lastCachedInputTokens;
     const fresh = cached != null ? Math.max(0, used - cached) : undefined;
+    const baseLine = hasWindow ? `${fmtShort(used)} used • ${fmtShort(left)} left` : `${fmtShort(used)} used`;
     ui.contextNumbers.setContent(
-      [
-        `${fmtShort(used)} used • ${fmtShort(left)} left`,
-        cached != null ? `cached ${fmtShort(cached)} • new ${fmtShort(fresh ?? 0)}` : "",
-      ]
+      [baseLine, cached != null ? `cached ${fmtShort(cached)} • new ${fmtShort(fresh ?? 0)}` : ""]
         .filter(Boolean)
         .join("  ")
     );

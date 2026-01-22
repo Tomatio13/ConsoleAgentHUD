@@ -87,7 +87,7 @@ function asNumber(v: unknown): number | undefined {
   return typeof v === "number" && Number.isFinite(v) ? v : undefined;
 }
 
-export function parseRecord(line: string): ParsedRecord | undefined {
+export function parseRecord(line: string): ParsedRecord[] | undefined {
   let raw: unknown;
   try {
     raw = JSON.parse(line);
@@ -101,6 +101,20 @@ export function parseRecord(line: string): ParsedRecord | undefined {
   const type = asString(obj.type) ?? "unknown";
   const payload = obj.payload;
 
+  const codex = parseCodexRecord(ts, type, payload);
+  if (codex) return [codex];
+
+  const claude = parseClaudeRecord(obj, ts);
+  if (claude && claude.length > 0) return claude;
+
+  return [{ kind: "unknown", ts, rawType: type }];
+}
+
+function parseCodexRecord(
+  ts: number,
+  type: string,
+  payload: unknown
+): ParsedRecord | undefined {
   if (type === "session_meta") {
     const p = asObject(payload) ?? {};
     const git = asObject(p.git);
@@ -228,7 +242,7 @@ export function parseRecord(line: string): ParsedRecord | undefined {
     }
   }
 
-  return { kind: "unknown", ts, rawType: type };
+  return undefined;
 }
 
 function describeToolStart(
@@ -295,3 +309,212 @@ function shrink(s: string): string {
   return t.length > 60 ? `${t.slice(0, 60)}…` : t;
 }
 
+function parseClaudeRecord(obj: Record<string, unknown>, ts: number): ParsedRecord[] | undefined {
+  const type = asString(obj.type);
+  if (!type) return undefined;
+
+  if (type === "file-history-snapshot") return undefined;
+
+  const records: ParsedRecord[] = [];
+  const ctx: TurnContext = {};
+  const cwd = asString(obj.cwd);
+  if (cwd) ctx.cwd = cwd;
+
+  if (type === "assistant" || type === "user") {
+    const msg = asObject(obj.message);
+    if (msg) {
+      const model = asString(msg.model);
+      if (model) ctx.model = model;
+
+      const usage = asObject(msg.usage);
+      if (usage) {
+        const inputTokens = asNumber(usage.input_tokens);
+        const outputTokens = asNumber(usage.output_tokens);
+        const contextWindow =
+          asNumber((msg as Record<string, unknown>).context_window) ??
+          asNumber((usage as Record<string, unknown>).context_window) ??
+          asNumber((usage as Record<string, unknown>).model_context_window);
+        const totalTokens =
+          asNumber(usage.total_tokens) ??
+          (inputTokens != null && outputTokens != null ? inputTokens + outputTokens : undefined);
+        if (totalTokens != null || inputTokens != null || outputTokens != null) {
+          records.push({
+            kind: "token_count",
+            ts,
+            tokens: {
+              modelContextWindow: contextWindow,
+              totalTokens,
+              inputTokens,
+              outputTokens,
+            },
+          });
+        }
+      }
+
+      const content = Array.isArray(msg.content) ? msg.content : [];
+      const activityText = extractClaudeActivityText(content, type);
+      if (activityText) records.push({ kind: "activity", ts, activity: { text: activityText } });
+
+      for (const item of content) {
+        const cobj = asObject(item);
+        if (!cobj) continue;
+        const ctype = asString(cobj.type);
+        if (ctype === "tool_use" || ctype === "server_tool_use") {
+          const callId = asString(cobj.id);
+          const toolName = asString(cobj.name) ?? ctype;
+          if (!callId) continue;
+          const inputRaw = cobj.input;
+          const toolInput = normalizeToolInput(inputRaw);
+          const desc = describeToolStart(toolName, toolInput.argsJson, toolInput.input);
+          records.push({
+            kind: "tool_call",
+            ts,
+            call: {
+              kind: "start",
+              callId,
+              toolName,
+              toolLabel: desc?.label,
+              toolKind: desc?.kind,
+            },
+          });
+        }
+        if (ctype === "tool_result") {
+          const callId = asString(cobj.tool_use_id);
+          if (!callId) continue;
+          const output = stringifyToolResult(cobj.content, cobj.is_error === true);
+          records.push({
+            kind: "tool_call",
+            ts,
+            call: {
+              kind: "end",
+              callId,
+              output,
+            },
+          });
+        }
+      }
+    }
+  }
+
+  if (type === "system") {
+    const subtype = asString(obj.subtype);
+    if (subtype) {
+      const message = describeSystemMessage(obj, subtype);
+      if (message) records.push({ kind: "activity", ts, activity: { text: message } });
+    }
+  }
+
+  if (type === "progress") {
+    const data = asObject(obj.data);
+    const message = describeProgressMessage(data);
+    if (message) records.push({ kind: "activity", ts, activity: { text: message } });
+  }
+
+  if (Object.keys(ctx).length > 0) {
+    records.unshift({ kind: "turn_context", ts, ctx });
+  }
+
+  return records.length > 0 ? records : undefined;
+}
+
+function extractClaudeActivityText(content: unknown[], recordType: string): string | undefined {
+  let firstThinking: string | undefined;
+  for (const item of content) {
+    const cobj = asObject(item);
+    if (!cobj) continue;
+    const ctype = asString(cobj.type);
+    if (ctype === "text") {
+      const text = asString(cobj.text) ?? asString(cobj.input_text);
+      if (text) return recordType === "user" ? `user: ${text}` : text;
+    }
+    if (ctype === "thinking") {
+      const thinking = asString(cobj.thinking);
+      if (thinking && !firstThinking) firstThinking = thinking;
+    }
+  }
+  if (firstThinking) return `thinking: ${firstThinking}`;
+  const toolName = findFirstToolName(content);
+  if (toolName) return `tool: ${toolName}`;
+  return undefined;
+}
+
+function findFirstToolName(content: unknown[]): string | undefined {
+  for (const item of content) {
+    const cobj = asObject(item);
+    if (!cobj) continue;
+    const ctype = asString(cobj.type);
+    if (ctype === "tool_use" || ctype === "server_tool_use") {
+      const name = asString(cobj.name);
+      if (name) return name;
+    }
+  }
+  return undefined;
+}
+
+function normalizeToolInput(input: unknown): { argsJson?: string; input?: string } {
+  if (typeof input === "string") {
+    return { argsJson: input, input };
+  }
+  const obj = asObject(input);
+  if (!obj) return {};
+  const patch = asString(obj.patch);
+  if (patch) return { argsJson: JSON.stringify(obj), input: patch };
+  try {
+    return { argsJson: JSON.stringify(obj) };
+  } catch {
+    return {};
+  }
+}
+
+function stringifyToolResult(content: unknown, isError: boolean): string | undefined {
+  let text: string | undefined;
+  if (typeof content === "string") {
+    text = content;
+  } else if (Array.isArray(content)) {
+    const parts: string[] = [];
+    for (const item of content) {
+      const obj = asObject(item);
+      const t = obj ? asString(obj.text) ?? asString(obj.content) : undefined;
+      if (t) parts.push(t);
+    }
+    if (parts.length > 0) text = parts.join("\n");
+  } else {
+    const obj = asObject(content);
+    text = obj ? asString(obj.text) : undefined;
+  }
+  if (text && isError && !/^error\b/i.test(text)) return `Error: ${text}`;
+  return text;
+}
+
+function describeSystemMessage(obj: Record<string, unknown>, subtype: string): string | undefined {
+  if (subtype === "api_error") {
+    const err = asObject(obj.error);
+    const inner = err ? asObject(err.error) : undefined;
+    const msg = inner ? asString(inner.message) : undefined;
+    return msg ? `api error: ${msg}` : "api error";
+  }
+  return `system: ${subtype}`;
+}
+
+function describeProgressMessage(data?: Record<string, unknown>): string | undefined {
+  if (!data) return undefined;
+  const type = asString(data.type);
+  if (!type) return undefined;
+  if (type === "mcp_progress") {
+    const status = asString(data.status);
+    const server = asString(data.serverName);
+    const tool = asString(data.toolName);
+    const parts = ["mcp", server, tool, status].filter(Boolean);
+    return parts.join(": ");
+  }
+  if (type === "hook_progress") {
+    const hook = asString(data.hookName) ?? asString(data.hookEvent);
+    return hook ? `hook: ${hook}` : "hook";
+  }
+  if (type === "search_results_received") {
+    const query = asString(data.query);
+    const count = asNumber(data.resultCount);
+    return `search results: ${count ?? "?"} ${query ? `(${query})` : ""}`.trim();
+  }
+  return `progress: ${type}`;
+}

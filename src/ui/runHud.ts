@@ -18,7 +18,10 @@ import {
 
 export type RunHudOptions = {
   sessionsRootDir: string;
-  dayDir?: string;
+  followLatestDir?: string;
+  followLatestGlob?: string;
+  followLatestRecursive?: boolean;
+  followLatestIgnoreSubagents?: boolean;
   followLatest: boolean;
   file?: string;
   tailBytes: number;
@@ -51,7 +54,7 @@ export function runHud(opts: RunHudOptions): void {
 
   const screen = blessed.screen({
     smartCSR: true,
-    title: "Codex HUD",
+    title: "ConsoleAgent HUD",
     fullUnicode: true,
   });
 
@@ -83,33 +86,35 @@ export function runHud(opts: RunHudOptions): void {
       tailBytes: opts.tailBytes,
       pollMs: opts.pollMs,
       onLine: (line) => {
-        const rec = parseRecord(line);
-        if (!rec) return;
-        store.ingest(rec);
-        if (rec.kind === "token_count") {
-          const st = store.getState();
-          const last = st.usageSamples[st.usageSamples.length - 1];
-          if (!last) return;
-          const key = hourKeyLocal(last.ts);
-          if (shouldUpsertHourly(last.ts, key)) {
-            upsertHourlyUsage(usageRootDir, last.ts, last.totalTokens).catch((err) =>
-              store.addActivity(`usage log error: ${String(err)}`)
-            );
-            hourlyWritten.add(key);
+        const recs = parseRecord(line);
+        if (!recs || recs.length === 0) return;
+        for (const rec of recs) {
+          store.ingest(rec);
+          if (rec.kind === "token_count") {
+            const st = store.getState();
+            const last = st.usageSamples[st.usageSamples.length - 1];
+            if (!last) continue;
+            const key = hourKeyLocal(last.ts);
+            if (shouldUpsertHourly(last.ts, key)) {
+              upsertHourlyUsage(usageRootDir, last.ts, last.totalTokens).catch((err) =>
+                store.addActivity(`usage log error: ${String(err)}`)
+              );
+              hourlyWritten.add(key);
+            }
           }
-        }
 
-        // initial: when we first learn cwd, fetch git status once
-        if (rec.kind === "session_meta" || rec.kind === "turn_context") {
-          scheduleGitRefresh("context");
-        }
+          // initial: when we first learn cwd, fetch git status once
+          if (rec.kind === "session_meta" || rec.kind === "turn_context") {
+            scheduleGitRefresh("context");
+          }
 
-        // after successful write/edit, refresh git status
-        if (rec.kind === "tool_call" && rec.call.kind === "end") {
-          const latest = store.getState().recentTools[0];
-          if (latest && latest.callId === rec.call.callId) {
-            if ((latest.toolKind === "write" || latest.toolKind === "edit") && latest.status !== "fail") {
-              scheduleGitRefresh(latest.toolKind);
+          // after successful write/edit, refresh git status
+          if (rec.kind === "tool_call" && rec.call.kind === "end") {
+            const latest = store.getState().recentTools[0];
+            if (latest && latest.callId === rec.call.callId) {
+              if ((latest.toolKind === "write" || latest.toolKind === "edit") && latest.status !== "fail") {
+                scheduleGitRefresh(latest.toolKind);
+              }
             }
           }
         }
@@ -126,9 +131,12 @@ export function runHud(opts: RunHudOptions): void {
 
   if (opts.file) {
     attachFile(opts.file);
-  } else if (opts.followLatest && opts.dayDir) {
+  } else if (opts.followLatest && opts.followLatestDir) {
     stopFollow = startFollowLatest({
-      dayDir: opts.dayDir,
+      dir: opts.followLatestDir,
+      glob: opts.followLatestGlob,
+      recursive: opts.followLatestRecursive,
+      ignoreSubagents: opts.followLatestIgnoreSubagents,
       onActiveFile: attachFile,
       onInfo: (msg) => store.addActivity(`[watch] ${msg}`),
       onError: (err) => {
@@ -263,8 +271,8 @@ export function runHud(opts: RunHudOptions): void {
   }
 
   function resolveUsageDayDir(nowMs: number): string {
-    if (opts.dayDir) {
-      const parts = opts.dayDir.split(/[\\/]/).filter(Boolean);
+    if (opts.followLatestDir) {
+      const parts = opts.followLatestDir.split(/[\\/]/).filter(Boolean);
       const tail = parts.slice(-3);
       if (tail.length === 3) {
         const ts = new Date(tail.join("-")).getTime();

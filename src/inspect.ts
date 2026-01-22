@@ -6,7 +6,7 @@ import { createStore } from "./state/store.js";
 
 const program = new Command();
 program
-  .name("codex-hud-inspect")
+  .name("consoleagent-hud-inspect")
   .requiredOption("--file <path>", "rollout jsonl file")
   .option("--max-lines <n>", "stop after reading N lines (0 = all)", "0")
   .parse(process.argv);
@@ -24,8 +24,10 @@ const rl = createInterface({
 
 for await (const line of rl) {
   lines += 1;
-  const rec = parseRecord(line);
-  if (rec) store.ingest(rec);
+  const recs = parseRecord(line);
+  if (recs) {
+    for (const rec of recs) store.ingest(rec);
+  }
   if (maxLines > 0 && lines >= maxLines) break;
 }
 
@@ -56,4 +58,3 @@ const summary = {
 };
 
 process.stdout.write(JSON.stringify(summary, null, 2) + "\n");
-
